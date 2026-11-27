@@ -1,0 +1,13 @@
+{
+  "name": "active-verification-platform",
+  "version": "1.0.0",
+  "description": "Active verification coding platform",
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3"
+  }
+}
