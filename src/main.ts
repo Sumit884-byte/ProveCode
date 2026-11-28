@@ -20,7 +20,11 @@ import { ProblemBrowser } from "./leetcode/problemBrowser";
 import { BugInjectionEngine } from "./person2";
 
 // Learner progress (localStorage)
-import { recordProgress } from "./progress";
+import { onProgressChange, recordProgress } from "./progress";
+
+// Feature flags (Flagsmith) and learner identity
+import { initFlags, setTraits } from "./flags";
+import { learnerId, learnerTraits } from "./learner";
 
 // Catalog (home) page
 import { CatalogPage } from "./catalog/catalogPage";
@@ -184,7 +188,11 @@ document.addEventListener('DOMContentLoaded', () => {
   // Slug of the problem most recently asked for ('demo' for the demo), which
   // may still be loading while `problem` shows the previous one.
   let requestedSlug: string | null = null;
-  const userId = "user-" + Math.floor(Math.random() * 1000);
+  const userId = learnerId();
+
+  // Flags load in the background; anything they control reads them when used.
+  initFlags(userId, learnerTraits(language));
+  onProgressChange(() => setTraits(learnerTraits(language)));
   const sessionId = "session-" + Date.now();
 
   let telemetry = startTelemetry();
@@ -456,6 +464,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const untouched = current.trim() === '' || current === starterCodeFor(language);
         if (!untouched && !confirm(`Switch to ${LANGUAGE_LABELS[newLang]}? Your ${LANGUAGE_LABELS[language]} code will be replaced with the ${LANGUAGE_LABELS[newLang]} starter code.`)) return;
         language = newLang;
+        setTraits(learnerTraits(newLang));
         label.textContent = LANGUAGE_LABELS[newLang];
         monaco.editor.setModelLanguage(editor.getModel(), newLang);
         editor.setValue(starterCodeFor(newLang));
