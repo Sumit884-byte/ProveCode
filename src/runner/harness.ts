@@ -33,7 +33,7 @@ export function unsupportedReason(language: SupportedLanguage, meta: ProblemMeta
   }
   if (!meta || meta.manual) return "This problem's format can't be run automatically.";
   const types = meta.classname
-    ? [...(meta.constructor?.params ?? []), ...(meta.methods ?? []).flatMap(m => [...m.params, m.return])].map(p => p.type)
+    ? [...(meta.ctorParams ?? []), ...(meta.methods ?? []).flatMap(m => [...m.params, m.return])].map(p => p.type)
     : [...(meta.params ?? []), meta.return ?? { type: "void" }].map(p => p.type);
   const bad = types.find(t => !SUPPORTED_TYPES.test(t));
   return bad ? `Problems using the type "${bad}" can't be run yet.` : null;
@@ -112,7 +112,7 @@ const JS_DRIVER = `
         const Cls = eval(__meta.classname);
         let obj = null; output = [];
         ops.forEach((op, i) => {
-          if (i === 0) { obj = new Cls(...args[0].map((v, j) => __in((__meta.constructor.params[j] || {}).type, v))); output.push(null); return; }
+          if (i === 0) { obj = new Cls(...args[0].map((v, j) => __in((__meta.ctorParams[j] || {}).type, v))); output.push(null); return; }
           const m = (__meta.methods || []).find(x => x.name === op);
           const r = obj[op](...args[i].map((v, j) => __in(m && m.params[j] ? m.params[j].type : '', v)));
           output.push(r === undefined ? null : __out(m ? m.return.type : '', r));
@@ -225,7 +225,7 @@ def __pc_main():
                 out, obj = [], None
                 for i, op in enumerate(ops):
                     if i == 0:
-                        ps = meta.get("constructor", {}).get("params", [])
+                        ps = meta.get("ctorParams", [])
                         obj = cls(*[conv_in(ps[j]["type"] if j < len(ps) else "", v) for j, v in enumerate(args[0])])
                         out.append(None)
                         continue

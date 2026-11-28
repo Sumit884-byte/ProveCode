@@ -29,7 +29,8 @@ export interface ProblemMeta {
   output?: { paramindex: number };
   /** Design problems ("implement the LRUCache class") */
   classname?: string;
-  constructor?: { params: { name: string; type: string }[] };
+  /** Constructor parameters (LeetCode's metaData calls this "constructor"). */
+  ctorParams?: { name: string; type: string }[];
   methods?: { name: string; params: { name: string; type: string }[]; return: { type: string } }[];
   /** Function signature for System Design / SQL etc. that ProveCode can't run */
   manual?: boolean;
@@ -191,7 +192,13 @@ function parseTestCases(
 ): { testCases: TestCase[]; caseArgs: string[][]; meta: ProblemMeta | null } {
   let meta: ProblemMeta | null = null;
   try {
-    meta = metaDataJson ? JSON.parse(metaDataJson) : null;
+    const raw = metaDataJson ? JSON.parse(metaDataJson) : null;
+    if (raw?.classname) {
+      // "constructor" clashes with Object.prototype.constructor; rename it
+      raw.ctorParams = raw.constructor?.params ?? [];
+      delete raw.constructor;
+    }
+    meta = raw;
   } catch {
     /* unknown signature: cases fall back to one value each */
   }
