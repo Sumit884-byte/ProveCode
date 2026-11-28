@@ -112,25 +112,40 @@ export class BugInjectionEngine {
   ): { success: boolean; mutatedCode: string; brokenLine: number; originalLineText: string; mutatedLineText: string; ruleApplied: BugRuleType } | null {
     const lines = originalCode.split('\n');
     
+    let mutation: ReturnType<BugInjectionEngine["applyOffByOneMutation"]>;
     switch (rule) {
       case "OFF_BY_ONE": {
-        return this.applyOffByOneMutation(lines);
+        mutation = this.applyOffByOneMutation(lines);
+        break;
       }
       case "OPERATOR_FLIP": {
-        return this.applyOperatorFlipMutation(lines);
+        mutation = this.applyOperatorFlipMutation(lines);
+        break;
       }
       case "RETURN_TAMPER": {
-        return this.applyReturnTamperMutation(lines);
+        mutation = this.applyReturnTamperMutation(lines);
+        break;
       }
       case "LOOP_INIT_SHIFT": {
-        return this.applyLoopInitShiftMutation(lines);
+        mutation = this.applyLoopInitShiftMutation(lines);
+        break;
       }
       case "BOUNDARY_NEGATION": {
-        return this.applyBoundaryNegationMutation(lines);
+        mutation = this.applyBoundaryNegationMutation(lines);
+        break;
       }
       default:
         return null;
     }
+
+    // The rule helpers compute the mutated line but return the original
+    // lines as mutatedCode; splice the mutated line in here.
+    if (mutation) {
+      const mutatedLines = [...lines];
+      mutatedLines[mutation.brokenLine - 1] = mutation.mutatedLineText;
+      mutation.mutatedCode = mutatedLines.join('\n');
+    }
+    return mutation;
   }
 
   /** OFF_BY_ONE: < to <=, len - 1 to len, i < n to i <= n */
