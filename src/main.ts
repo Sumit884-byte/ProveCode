@@ -170,6 +170,9 @@ document.addEventListener('DOMContentLoaded', () => {
   let problem: ActiveProblem = demoProblem;
   let language: SupportedLanguage = "typescript";
   let loadToken = 0;
+  // Slug of the problem most recently asked for ('demo' for the demo), which
+  // may still be loading while `problem` shows the previous one.
+  let requestedSlug: string | null = null;
   const userId = "user-" + Math.floor(Math.random() * 1000);
   const sessionId = "session-" + Date.now();
 
@@ -224,12 +227,19 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
     showWorkspace();
-    if (slug === DEMO_SLUG) {
-      if (problem !== demoProblem || !document.getElementById('problemTitle')!.textContent) showDemoProblem();
-    } else if (problem.leetcode?.slug !== slug) {
-      loadLeetCodeProblem(slug, -1);
+    if (slug === requestedSlug) return; // already showing or loading it
+
+    const shownSlug = problem.leetcode ? problem.leetcode.slug : (problem === demoProblem && requestedSlug ? DEMO_SLUG : null);
+    if (slug === shownSlug) {
+      // Back/forward to the problem still on screen while another one was
+      // loading: cancel that load and restore the view, keeping the code.
+      loadToken++;
+      requestedSlug = slug;
+      activateProblem(problem, true);
+    } else if (slug === DEMO_SLUG) {
+      showDemoProblem();
     } else {
-      document.title = `${problem.leetcode.frontendId}. ${problem.title} · ProveCode`;
+      loadLeetCodeProblem(slug, -1);
     }
   }
 
@@ -422,9 +432,9 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   /** Show a fully loaded problem: description, hints, testcases, editor. */
-  function activateProblem(next: ActiveProblem): void {
+  function activateProblem(next: ActiveProblem, keepEditor = false): void {
     problem = next;
-    telemetry = startTelemetry();
+    if (!keepEditor) telemetry = startTelemetry();
     const detail = next.leetcode;
 
     setHeader(
@@ -461,18 +471,20 @@ document.addEventListener('DOMContentLoaded', () => {
     activateTab('tab', 'description');
     activateTab('ctab', 'testcase');
 
-    editor.setValue(starterCodeFor(language));
+    if (!keepEditor) editor.setValue(starterCodeFor(language));
     setProblemUrl(detail ? detail.slug : null);
     browser.setActive(detail ? detail.slug : null);
   }
 
   function showDemoProblem(): void {
     loadToken++;
+    requestedSlug = DEMO_SLUG;
     activateProblem(demoProblem);
   }
 
   async function loadLeetCodeProblem(slug: string, listIndex: number, summary?: ProblemSummary): Promise<void> {
     const token = ++loadToken;
+    requestedSlug = slug;
     setHeader(summary ? `${summary.frontendId}. ${summary.title}` : 'Loading…', summary?.difficulty ?? null, summary?.tags ?? [], null);
     const content = document.getElementById('problemContent')!;
     content.replaceChildren(...[90, 100, 75, 0, 95, 60].map(w => {
