@@ -226,6 +226,12 @@
     .code-toolbar .spacer { flex: 1; }
     .icon-btn { padding: 4px; border-radius: 5px; color: var(--muted); display: grid; place-items: center; }
     .icon-btn:hover { background: var(--chip); color: var(--text); }
+    .lang-btn {
+      display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 6px 0 8px;
+      border-radius: 5px; color: var(--muted); font-size: 14px;
+    }
+    .lang-btn:hover, .lang-btn[aria-expanded="true"] { background: var(--chip); color: var(--text); }
+    .lang-btn .icon { width: 14px; height: 14px; }
     #editor { flex: 1; min-height: 0; }
     .code-status {
       height: 28px; flex: none; display: flex; align-items: center; justify-content: space-between;
@@ -264,7 +270,7 @@
       .nav-btn, .icon-btn { min-width: 40px; min-height: 40px; justify-content: center; }
       .action { height: 40px; }
       .case-chip { padding: 8px 14px; }
-      select { min-height: 40px; }
+      select, .lang-btn { min-height: 40px; }
       .source-link { padding: 10px 12px; }
       .pl-row { padding: 13px 10px; }
       .pl-search, .pl-difficulty { height: 42px; }

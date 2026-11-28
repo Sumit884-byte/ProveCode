@@ -19,6 +19,7 @@ import { recordProgress } from "./progress";
 
 // Catalog (home) page
 import { CatalogPage } from "./catalog/catalogPage";
+import { showMenu } from "./ui/menu";
 
 // Person 1 imports
 import {
@@ -68,6 +69,10 @@ import {
 // ============================================================================
 const aiLogic = new FirebaseAILogic();
 const hintGenerator = new AdaptiveHintGenerator();
+
+const LANGUAGE_LABELS: Record<SupportedLanguage, string> = {
+  cpp: 'C++', java: 'Java', python: 'Python3', javascript: 'JavaScript', typescript: 'TypeScript'
+};
 
 // ============================================================================
 // Page Setup
@@ -335,26 +340,31 @@ document.addEventListener('DOMContentLoaded', () => {
   // ============================================================================
   
   function setupLanguageSelector(): void {
-    const langSelect = document.createElement('select');
-    langSelect.innerHTML = `
-      <option value="typescript">TypeScript</option>
-      <option value="javascript">JavaScript</option>
-      <option value="python">Python</option>
-      <option value="java">Java</option>
-      <option value="cpp">C++</option>
-    `;
-    langSelect.value = language;
-    langSelect.addEventListener('change', (e) => {
-      const newLang = (e.target as HTMLSelectElement).value as SupportedLanguage;
-      const current = editor.getValue();
-      const untouched = current.trim() === '' || current === starterCodeFor(language);
-      language = newLang;
-      monaco.editor.setModelLanguage(editor.getModel(), newLang);
-      if (untouched || confirm(`Replace your code with the ${langSelect.selectedOptions[0].text} starter code?`)) {
+    const btn = el('button', 'lang-btn');
+    btn.id = 'langBtn';
+    btn.setAttribute('aria-haspopup', 'menu');
+    btn.setAttribute('aria-label', 'Change language');
+    const label = el('span', undefined, LANGUAGE_LABELS[language]);
+    btn.appendChild(label);
+    btn.insertAdjacentHTML('beforeend',
+      '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>');
+
+    btn.addEventListener('click', () => showMenu(btn,
+      (Object.keys(LANGUAGE_LABELS) as SupportedLanguage[]).map(lang => ({
+        label: LANGUAGE_LABELS[lang], value: lang, checked: lang === language
+      })),
+      newLang => {
+        if (newLang === language) return;
+        const current = editor.getValue();
+        const untouched = current.trim() === '' || current === starterCodeFor(language);
+        if (!untouched && !confirm(`Switch to ${LANGUAGE_LABELS[newLang]}? Your ${LANGUAGE_LABELS[language]} code will be replaced with the ${LANGUAGE_LABELS[newLang]} starter code.`)) return;
+        language = newLang;
+        label.textContent = LANGUAGE_LABELS[newLang];
+        monaco.editor.setModelLanguage(editor.getModel(), newLang);
         editor.setValue(starterCodeFor(newLang));
-      }
-    });
-    (document.getElementById('langSlot') ?? document.body).appendChild(langSelect);
+      },
+      { label: 'Language', columnSize: 8 }));
+    (document.getElementById('langSlot') ?? document.body).appendChild(btn);
   }
   
   function setupProblemSelector(): void {
