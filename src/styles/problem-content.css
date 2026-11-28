@@ -1,0 +1,41 @@
+/* LeetCode problem HTML, loading/error states, hints */
+
+/* Problem content from LeetCode (sanitized HTML) */
+.tags-inline { display: contents; }
+.source-link { color: var(--muted); text-decoration: none; }
+.source-link:hover { color: var(--text); }
+.desc { overflow-wrap: anywhere; }
+.desc img { max-width: 100%; height: auto; border-radius: 6px; background: #fff; }
+.desc pre {
+  border-left: 2px solid var(--border); padding: 2px 0 2px 14px; margin: 8px 0 16px;
+  color: var(--muted); font: 13px/1.6 var(--mono); white-space: pre-wrap;
+}
+.desc pre strong { color: var(--text); font-family: var(--font); }
+.desc pre code, .desc .example-io { background: none; border: 0; padding: 0; }
+.desc strong.example { display: block; margin-top: 22px; }
+.desc .example-block {
+  border-left: 2px solid var(--border); padding: 2px 0 2px 14px; margin: 8px 0 16px; color: var(--muted);
+}
+.desc .example-block p { margin: 0 0 6px; }
+.desc .example-block strong { color: var(--text); }
+.desc .example-io { font: 13px var(--mono); }
+.desc ul, .desc ol { padding-left: 22px; }
+.desc li { margin-bottom: 6px; }
+.desc a { color: var(--blue); }
+.locked {
+  border: 1px solid var(--border); border-radius: 8px; padding: 24px; text-align: center; color: var(--muted);
+}
+.loading-line {
+  height: 14px; border-radius: 4px; margin: 12px 0; background: linear-gradient(90deg, #2f2f2f, #3a3a3a, #2f2f2f);
+  background-size: 200% 100%; animation: shimmer 1.2s infinite;
+}
+@keyframes shimmer { to { background-position: -200% 0; } }
+.error-box { border: 1px solid rgba(239,71,67,.4); color: var(--text); border-radius: 8px; padding: 14px 16px; }
+.link-btn { color: var(--blue); padding: 0; }
+.link-btn:hover { text-decoration: underline; }
+
+.section-label { color: var(--faint); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; margin: 16px 0 8px; }
+details.hint-item summary { cursor: pointer; font-weight: 500; list-style: none; display: flex; justify-content: space-between; }
+details.hint-item summary::after { content: "+"; color: var(--faint); }
+details.hint-item[open] summary::after { content: "−"; }
+details.hint-item[open] summary { margin-bottom: 8px; }

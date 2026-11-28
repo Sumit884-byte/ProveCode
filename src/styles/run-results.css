@@ -1,0 +1,31 @@
+/* Test Result panel (Run/Submit output) */
+
+/* Run results */
+.run-head { display: flex; align-items: baseline; gap: 14px; margin-bottom: 14px; }
+.run-verdict { font-size: 20px; font-weight: 600; }
+.run-verdict.ok { color: var(--green); }
+.run-verdict.bad { color: var(--red); }
+.run-verdict.info { color: var(--muted); }
+.run-runtime { color: var(--faint); font-size: 13px; }
+.run-error, .run-info {
+  margin: 0 0 14px; padding: 12px 14px; border-radius: 8px; white-space: pre-wrap; overflow-x: auto;
+  font: 13px/1.55 var(--mono);
+}
+.run-error { background: rgba(239,71,67,0.1); color: #ff8a87; }
+.run-info { background: var(--panel-2); color: var(--muted); font-family: var(--font); font-size: 14px; }
+.case-chip { display: inline-flex; align-items: center; gap: 6px; }
+.case-dot { width: 6px; height: 6px; border-radius: 50%; }
+.case-dot.pass { background: var(--green); }
+.case-dot.fail { background: var(--red); }
+.case-dot.unknown { background: var(--faint); }
+.run-arg { margin-bottom: 8px; }
+.run-arg-name { color: var(--faint); font: 12px var(--font); margin-bottom: 4px; }
+.run-arg code { background: none; border: 0; padding: 0; }
+.run-stdout { margin: 0; white-space: pre-wrap; font: 12.5px var(--mono); }
+.tc-value.mismatch { color: var(--red); }
+.run-pending { display: flex; align-items: center; gap: 10px; color: var(--muted); padding: 6px 0; }
+.spinner {
+  width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--border); border-top-color: var(--text);
+  animation: spin .7s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }

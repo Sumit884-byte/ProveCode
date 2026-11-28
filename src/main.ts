@@ -3,6 +3,9 @@
 // Ties together all three developer tracks
 // ============================================================================
 
+// Styles first: same cascade position as the former inline <style>
+import './styles/app.css';
+
 // @ts-ignore
 import * as monaco from 'monaco-editor';
 import DOMPurify from 'dompurify';
