@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ProveCode</title>
+  <style>
+    body { margin: 0; font-family: system-ui, sans-serif; background: #1e1e1e; color: #ddd; }
+    header { display: flex; gap: 8px; padding: 10px; align-items: center; }
+    #editor { height: 70vh; }
+    button, select { padding: 6px 12px; margin: 4px; }
+  </style>
+</head>
+<body>
+  <header>
+    <strong>ProveCode</strong>
+    <button id="acceptBtn">Accept Submission</button>
+    <button id="hintBtn">Hint</button>
+  </header>
+  <div id="editor"></div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

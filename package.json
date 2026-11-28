@@ -4,10 +4,17 @@
   "description": "Active verification coding platform",
   "main": "dist/main.js",
   "scripts": {
-    "build": "tsc",
-    "dev": "tsc --watch"
+    "build": "tsc --noEmit && vite build",
+    "dev": "tsc --watch",
+    "start": "vite --host 127.0.0.1 --port 5173 --open",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "vite": "^8.4.0"
+  },
+  "dependencies": {
+    "monaco-editor": "^0.58.0"
   }
 }
