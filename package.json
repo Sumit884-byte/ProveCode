@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "backend": "docker compose up -d && node scripts/setup-piston.mjs",
-    "backend:stop": "docker compose down"
+    "backend:stop": "docker compose down",
+    "flags:seed": "node scripts/seed-flagsmith.mjs"
   },
   "devDependencies": {
     "typescript": "^5.9.3",

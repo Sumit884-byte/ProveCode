@@ -10,6 +10,8 @@
 // ============================================================================
 
 import flagsmith from 'flagsmith';
+// Definitions live in flags.json so `npm run flags:seed` can read them too.
+import FLAG_DEFINITIONS from './flags.json';
 
 export interface FlagDefinition {
   enabled: boolean;
@@ -17,33 +19,7 @@ export interface FlagDefinition {
   description: string;
 }
 
-export const FLAGS = {
-  code_runner: {
-    enabled: true,
-    value: null,
-    description: 'Kill switch for the Piston code runner. Off: Run is hidden and Submit goes straight to the Bug Hunt without running tests.'
-  },
-  verify_mutations: {
-    enabled: true,
-    value: null,
-    description: 'Run each injected bug against the examples and fall back to the Boss Round if it still passes. Off: trust the engine.'
-  },
-  runnable_languages: {
-    enabled: true,
-    value: 'javascript,typescript,python',
-    description: 'Comma-separated languages the runner accepts (only those with a harness take effect). Use to roll languages out or pull one back.'
-  },
-  bug_hunt_seconds: {
-    enabled: true,
-    value: 90,
-    description: 'Bug Hunt time limit in seconds (15–600). Override per segment, e.g. less time for learners with many proven problems.'
-  },
-  leetcode_catalog: {
-    enabled: true,
-    value: null,
-    description: 'Kill switch for the LeetCode problem library. Off: only the built-in demo problem is offered (e.g. if LeetCode blocks the proxy).'
-  }
-} satisfies Record<string, FlagDefinition>;
+export const FLAGS: Record<keyof typeof FLAG_DEFINITIONS, FlagDefinition> = FLAG_DEFINITIONS;
 
 export type FlagName = keyof typeof FLAGS;
 
