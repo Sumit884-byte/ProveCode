@@ -20,10 +20,28 @@ export interface ProblemSummary {
   tags: string[];
 }
 
+/** Function signature from LeetCode's metaData (plain function or design class). */
+export interface ProblemMeta {
+  name?: string;
+  params?: { name: string; type: string }[];
+  return?: { type: string };
+  /** For in-place functions: the answer is this parameter after the call. */
+  output?: { paramindex: number };
+  /** Design problems ("implement the LRUCache class") */
+  classname?: string;
+  constructor?: { params: { name: string; type: string }[] };
+  methods?: { name: string; params: { name: string; type: string }[]; return: { type: string } }[];
+  /** Function signature for System Design / SQL etc. that ProveCode can't run */
+  manual?: boolean;
+}
+
 export interface ProblemDetail extends ProblemSummary {
   contentHtml: string | null; // null for premium problems
   hints: string[];
   testCases: TestCase[];
+  /** Raw argument values per test case (one JSON value per parameter), aligned with testCases. */
+  caseArgs: string[][];
+  meta: ProblemMeta | null;
   snippets: Partial<Record<SupportedLanguage, string>>;
   url: string;
 }
@@ -157,7 +175,7 @@ async function loadProblem(slug: string): Promise<ProblemDetail> {
     ...toSummary(q),
     contentHtml: q.content ?? null,
     hints: q.hints ?? [],
-    testCases: parseTestCases(q.exampleTestcases ?? "", q.metaData, q.content ?? ""),
+    ...parseTestCases(q.exampleTestcases ?? "", q.metaData, q.content ?? ""),
     snippets,
     url: `https://leetcode.com/problems/${q.titleSlug}/`
   };
@@ -168,29 +186,33 @@ async function loadProblem(slug: string): Promise<ProblemDetail> {
  * parameter) and only states the expected outputs inside the description
  * HTML, so outputs are matched up from the "Output:" lines in the content.
  */
-function parseTestCases(exampleTestcases: string, metaDataJson: string | null, contentHtml: string): TestCase[] {
-  const lines = exampleTestcases.split("\n").filter(l => l.length > 0);
-  if (lines.length === 0) return [];
-
-  let paramNames: string[] = [];
+function parseTestCases(
+  exampleTestcases: string, metaDataJson: string | null, contentHtml: string
+): { testCases: TestCase[]; caseArgs: string[][]; meta: ProblemMeta | null } {
+  let meta: ProblemMeta | null = null;
   try {
-    const meta = JSON.parse(metaDataJson ?? "{}");
-    paramNames = (meta.params ?? []).map((p: { name: string }) => p.name);
+    meta = metaDataJson ? JSON.parse(metaDataJson) : null;
   } catch {
-    /* fall back to one parameter per case */
+    /* unknown signature: cases fall back to one value each */
   }
+
+  const lines = exampleTestcases.split("\n").filter(l => l.length > 0);
+  // Design problems take two lines per case: method names, then arguments.
+  const paramNames = meta?.classname ? ["operations", "arguments"] : (meta?.params ?? []).map(p => p.name);
   const perCase = Math.max(paramNames.length, 1);
   const outputs = extractOutputs(contentHtml);
 
-  const cases: TestCase[] = [];
+  const testCases: TestCase[] = [];
+  const caseArgs: string[][] = [];
   for (let i = 0; i + perCase <= lines.length; i += perCase) {
     const values = lines.slice(i, i + perCase);
     const input = paramNames.length
       ? values.map((v, j) => `${paramNames[j]} = ${v}`).join("\n")
       : values.join("\n");
-    cases.push({ id: `tc-${cases.length + 1}`, input, expectedOutput: outputs[cases.length] ?? "" });
+    testCases.push({ id: `tc-${testCases.length + 1}`, input, expectedOutput: outputs[testCases.length] ?? "" });
+    caseArgs.push(values);
   }
-  return cases;
+  return { testCases, caseArgs, meta };
 }
 
 function extractOutputs(contentHtml: string): string[] {
