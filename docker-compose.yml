@@ -10,6 +10,11 @@ services:
     privileged: true
     ports:
       - "127.0.0.1:2000:2000"
+    environment:
+      # Default is 1 KB, too small for a run's per-testcase results JSON
+      PISTON_OUTPUT_MAX_SIZE: "262144"
+      PISTON_RUN_TIMEOUT: "3000"
+      PISTON_COMPILE_TIMEOUT: "10000"
     volumes:
       - ./backend/piston-packages:/piston/packages
     tmpfs:
