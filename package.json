@@ -4,10 +4,22 @@
   "description": "Active verification coding platform",
   "main": "dist/main.js",
   "scripts": {
-    "build": "tsc",
-    "dev": "tsc --watch"
+    "build": "tsc --noEmit && vite build",
+    "dev": "tsc --watch",
+    "start": "vite --host 127.0.0.1 --port 5173 --open",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "backend": "docker compose up -d && node scripts/setup-piston.mjs",
+    "backend:stop": "docker compose down",
+    "flags:seed": "node scripts/seed-flagsmith.mjs"
   },
   "devDependencies": {
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "vite": "^8.4.0"
+  },
+  "dependencies": {
+    "dompurify": "^3.5.0",
+    "flagsmith": "^10.0.0",
+    "monaco-editor": "^0.58.0"
   }
 }
