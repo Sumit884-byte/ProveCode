@@ -123,7 +123,7 @@ export class CatalogPage {
           <div class="cat-cards">
             <button class="cat-card demo" data-demo>
               <span class="cat-card-kicker">Start here</span>
-              <span class="cat-card-title">Try the 90-second Bug Hunt</span>
+              <span class="cat-card-title">Try the <span data-bug-hunt-seconds>90</span>-second Bug Hunt</span>
               <span class="cat-card-sub">Demo challenge · Find Maximum in Array</span>
             </button>
             <button class="cat-card daily" data-daily>

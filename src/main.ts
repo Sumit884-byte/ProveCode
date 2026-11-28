@@ -23,7 +23,7 @@ import { BugInjectionEngine } from "./person2";
 import { onProgressChange, recordProgress } from "./progress";
 
 // Feature flags (Flagsmith) and learner identity
-import { getList, initFlags, isEnabled, onFlagsChange, setTraits } from "./flags";
+import { getList, getNumber, initFlags, isEnabled, onFlagsChange, setTraits } from "./flags";
 import { learnerId, learnerTraits } from "./learner";
 
 // Catalog (home) page
@@ -243,6 +243,7 @@ document.addEventListener('DOMContentLoaded', () => {
       document.body.classList.add('view-catalog');
       document.title = 'Problems · ProveCode';
       catalog.show();
+      applyBugHuntCopy();
       return;
     }
     showWorkspace();
@@ -417,7 +418,7 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
     
-    // Start 90-second Bug Hunt loop (bring the code into view in the stacked layout)
+    // Start the Bug Hunt loop (bring the code into view in the stacked layout)
     if (window.matchMedia('(max-width: 900px)').matches) {
       document.querySelector('.code-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
@@ -564,6 +565,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const tpl = document.getElementById('demoContent') as HTMLTemplateElement;
       content.replaceChildren(tpl.content.cloneNode(true));
       renderExamples(next.testCases);
+      applyBugHuntCopy();
     } else if (detail.contentHtml) {
       content.innerHTML = DOMPurify.sanitize(detail.contentHtml);
       content.querySelectorAll('a').forEach(a => { a.target = '_blank'; a.rel = 'noopener noreferrer'; });
@@ -755,6 +757,18 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
   
+  /** Bug Hunt time limit from the bug_hunt_seconds remote config (default 90). */
+  function bugHuntSeconds(): number {
+    return Math.round(getNumber('bug_hunt_seconds', 15, 600));
+  }
+
+  /** Keep copy that mentions the time limit in sync with the flag. */
+  function applyBugHuntCopy(): void {
+    const seconds = String(bugHuntSeconds());
+    document.querySelectorAll('[data-bug-hunt-seconds]').forEach(el => { el.textContent = seconds; });
+  }
+  onFlagsChange(applyBugHuntCopy);
+
   function showBugHunt(mutation: any, editor: any, telemetry: any, sessionId: string, problemId: string, language: SupportedLanguage, onVerdict?: (verdict: ChallengeVerdict) => void): void {
     // this.editor.disable(); // Commented for Day 1
     
@@ -793,7 +807,7 @@ document.addEventListener('DOMContentLoaded', () => {
         firestoreManager.saveSession(sessionDoc);
         console.log('Session saved:', sessionDoc.sessionId);
       });
-    });
+    }, bugHuntSeconds());
     
     bugHunt.start(mutation);
   }

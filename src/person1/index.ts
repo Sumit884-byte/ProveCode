@@ -218,7 +218,8 @@ export class BugHuntSession {
   private timerEl: HTMLDivElement;
   private timerId: number = 0;
   private startTime: number;
-  private remainingTime = 90;
+  private durationSec: number;
+  private remainingTime: number;
   private bugHuntActive = false;
   private onComplete: (result: {
     selectedLine: number;
@@ -232,9 +233,11 @@ export class BugHuntSession {
     explanation: string;
     timeTakenSec: number;
     verdict: ChallengeVerdict;
-  }) => void) {
+  }) => void, durationSec: number = 90) {
     this.editor = editor;
     this.onComplete = onComplete;
+    this.durationSec = durationSec;
+    this.remainingTime = durationSec;
     this.timerEl = this.createTimerElement();
     this.startTime = Date.now();
   }
@@ -251,7 +254,7 @@ export class BugHuntSession {
     timer.style.fontFamily = 'monospace';
     timer.style.zIndex = '1000';
     timer.className = 'bug-hunt-timer';
-    timer.innerText = '90s';
+    timer.innerText = `${this.durationSec}s`;
     document.body.appendChild(timer);
     return timer;
   }
@@ -264,8 +267,8 @@ export class BugHuntSession {
     ruleApplied: BugRuleType;
   }): void {
     this.bugHuntActive = true;
-    this.remainingTime = 90;
-    this.timerEl.innerText = '90s';
+    this.remainingTime = this.durationSec;
+    this.timerEl.innerText = `${this.durationSec}s`;
     this.editor.setValue(bugMutation.mutatedCode);
     // this.editor.lock(); // Commented for Day 1
     
@@ -285,7 +288,7 @@ export class BugHuntSession {
         this.onComplete({
           selectedLine: 0,
           explanation: '',
-          timeTakenSec: 90,
+          timeTakenSec: this.durationSec,
           verdict: 'NOT_YET' as ChallengeVerdict
         });
       }
@@ -301,7 +304,7 @@ export class BugHuntSession {
     // this.editor.unlock(); // Commented for Day 1
     this.timerEl.parentNode?.removeChild(this.timerEl);
 
-    const timeTakenSec = 90 - this.remainingTime;
+    const timeTakenSec = this.durationSec - this.remainingTime;
     
     this.onComplete({
       selectedLine,
