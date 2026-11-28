@@ -191,7 +191,9 @@ document.addEventListener('DOMContentLoaded', () => {
   const userId = learnerId();
 
   // Flags load in the background; anything they control reads them when used.
-  initFlags(userId, learnerTraits(language));
+  // Routing waits for them (instant without Flagsmith, at most 1.5 s with it)
+  // so kill switches like leetcode_catalog apply before the first request.
+  const flagsReady = initFlags(userId, learnerTraits(language));
   onProgressChange(() => setTraits(learnerTraits(language)));
   const sessionId = "session-" + Date.now();
 
@@ -229,8 +231,21 @@ document.addEventListener('DOMContentLoaded', () => {
       history.pushState(null, '', `?problem=${DEMO_SLUG}`);
       showWorkspace();
       showDemoProblem();
-    }
+    },
+    libraryEnabled: () => isEnabled('leetcode_catalog')
   });
+
+  // Flag: leetcode_catalog switches the LeetCode library (and every request
+  // to it) off, leaving the built-in demo problem.
+  function applyLibraryFlag(): void {
+    const enabled = isEnabled('leetcode_catalog');
+    for (const id of ['shuffleBtn', 'prevBtn', 'nextBtn']) {
+      const btn = document.getElementById(id);
+      if (btn) btn.hidden = !enabled;
+    }
+    catalog.refreshLibrary();
+  }
+  onFlagsChange(applyLibraryFlag);
 
   function showWorkspace(): void {
     document.body.classList.remove('view-catalog');
@@ -258,6 +273,10 @@ document.addEventListener('DOMContentLoaded', () => {
       activateProblem(problem, true);
     } else if (slug === DEMO_SLUG) {
       showDemoProblem();
+    } else if (!isEnabled('leetcode_catalog')) {
+      history.replaceState(null, '', `?problem=${DEMO_SLUG}`);
+      showDemoProblem();
+      showHint('LeetCode problems are unavailable right now, so here is the demo challenge instead.');
     } else {
       loadLeetCodeProblem(slug, -1);
     }
@@ -268,8 +287,11 @@ document.addEventListener('DOMContentLoaded', () => {
     history.pushState(null, '', location.pathname);
     route();
   });
-  window.addEventListener('popstate', route);
-  route();
+  flagsReady.then(() => {
+    window.addEventListener('popstate', route);
+    applyLibraryFlag();
+    route();
+  });
   
   // ============================================================================
   // Accept Submission Workflow
@@ -489,7 +511,10 @@ document.addEventListener('DOMContentLoaded', () => {
     btn.id = 'problemListBtn';
     btn.title = 'Open problem list';
     btn.appendChild(el('span', undefined, 'Problem List'));
-    btn.addEventListener('click', () => browser.open());
+    btn.addEventListener('click', () => {
+      if (isEnabled('leetcode_catalog')) browser.open();
+      else document.getElementById('homeLink')?.click();
+    });
     (document.getElementById('problemSlot') ?? document.body).appendChild(btn);
 
     document.getElementById('prevBtn')?.addEventListener('click', () => stepProblem(-1));

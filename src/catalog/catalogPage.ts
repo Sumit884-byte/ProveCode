@@ -58,6 +58,8 @@ const ICON = {
 export interface CatalogOptions {
   onOpenProblem: (slug: string, index: number, summary?: ProblemSummary) => void;
   onOpenDemo: () => void;
+  /** Whether the LeetCode problem library is available (leetcode_catalog flag). */
+  libraryEnabled: () => boolean;
 }
 
 export class CatalogPage {
@@ -68,6 +70,7 @@ export class CatalogPage {
   private loading = false;
   private token = 0;
   private started = false;
+  private libraryLoaded = false;
   private daily: DailyChallenge | null = null;
   private totals: Record<string, number> = {};
 
@@ -83,11 +86,24 @@ export class CatalogPage {
     if (!this.started) {
       this.started = true;
       this.render();
+      onProgressChange(() => this.refreshProgress());
+    }
+    this.refreshLibrary();
+    this.refreshProgress();
+  }
+
+  /**
+   * Show or hide everything that depends on LeetCode, loading it the first
+   * time it's enabled. Call again when the leetcode_catalog flag changes.
+   */
+  refreshLibrary(): void {
+    if (!this.started) return;
+    const enabled = this.options.libraryEnabled();
+    this.root.classList.toggle('library-off', !enabled);
+    if (enabled && !this.libraryLoaded) {
+      this.libraryLoaded = true;
       this.reload();
       this.loadSidebarData();
-      onProgressChange(() => this.refreshProgress());
-    } else {
-      this.refreshProgress();
     }
   }
 
@@ -114,7 +130,7 @@ export class CatalogPage {
         <aside class="cat-side" aria-label="Sections">
           <a class="cat-side-item active" href="./">${I('<path d="M4 19V5M8 19V5M12 19l4-14 4 14"/>')}Library</a>
           <button class="cat-side-item" data-demo>${I('<path d="M5 12l5 5L20 7"/>')}Demo challenge</button>
-          <button class="cat-side-item" data-random>${I('<path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/>')}Random problem</button>
+          <button class="cat-side-item" data-random data-library>${I('<path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/>')}Random problem</button>
           <div class="cat-side-sep"></div>
           <p class="cat-side-note">Your progress is saved in this browser. Prove a problem by passing its Bug Hunt.</p>
         </aside>
@@ -126,29 +142,34 @@ export class CatalogPage {
               <span class="cat-card-title">Try the <span data-bug-hunt-seconds>90</span>-second Bug Hunt</span>
               <span class="cat-card-sub">Demo challenge · Find Maximum in Array</span>
             </button>
-            <button class="cat-card daily" data-daily>
+            <button class="cat-card daily" data-daily data-library>
               <span class="cat-card-kicker">Daily problem</span>
               <span class="cat-card-title" data-daily-title>Loading today's problem…</span>
               <span class="cat-card-sub" data-daily-sub>&nbsp;</span>
             </button>
-            <button class="cat-card how" data-random>
+            <button class="cat-card how" data-random data-library>
               <span class="cat-card-kicker">Feeling lucky</span>
               <span class="cat-card-title">Pick a random problem</span>
               <span class="cat-card-sub">Uses your current filters</span>
             </button>
           </div>
 
-          <div class="cat-topics-row">
+          <div class="cat-offline" data-offline>
+            <strong>The problem library is unavailable right now.</strong>
+            You can still practise with the demo challenge above; your progress is kept.
+          </div>
+
+          <div class="cat-topics-row" data-library>
             <div class="cat-topics collapsed" data-topics></div>
             <button class="cat-expand" data-expand aria-expanded="false">Expand ${I('<path d="M6 9l6 6 6-6"/>')}</button>
           </div>
 
-          <div class="cat-pills" role="tablist" aria-label="Category">
+          <div class="cat-pills" role="tablist" aria-label="Category" data-library>
             ${CATEGORIES.map(([slug, name, icon]) =>
               `<button class="cat-pill${slug === '' ? ' active' : ''}" data-category="${slug}" role="tab">${icon}${name}</button>`).join('')}
           </div>
 
-          <div class="cat-toolbar">
+          <div class="cat-toolbar" data-library>
             <label class="cat-search">${I('<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>')}
               <input type="search" placeholder="Search questions" aria-label="Search questions" data-search />
             </label>
@@ -157,14 +178,14 @@ export class CatalogPage {
             <span class="cat-solved" data-solved>${ICON.ring}<span>0/— Proven</span></span>
             <button class="cat-round" data-random title="Random problem" aria-label="Random problem">${I('<path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/>')}</button>
           </div>
-          <div class="cat-active-filters" data-filter-chips></div>
+          <div class="cat-active-filters" data-filter-chips data-library></div>
 
-          <div class="cat-rows" role="list" data-rows></div>
-          <div class="cat-status" data-status></div>
+          <div class="cat-rows" role="list" data-rows data-library></div>
+          <div class="cat-status" data-status data-library></div>
         </main>
 
         <aside class="cat-right">
-          <section class="cat-box cal" aria-label="Daily challenge calendar" data-calendar></section>
+          <section class="cat-box cal" aria-label="Daily challenge calendar" data-calendar data-library></section>
           <section class="cat-box" aria-label="Your progress" data-progress></section>
         </aside>
       </div>`;
@@ -295,7 +316,7 @@ export class CatalogPage {
   }
 
   private async loadMore(): Promise<void> {
-    if (this.loading || this.problems.length >= this.total) return;
+    if (this.loading || this.problems.length >= this.total || !this.options.libraryEnabled()) return;
     if (!document.body.classList.contains('view-catalog')) return;
     this.loading = true;
     const token = this.token;
@@ -364,6 +385,7 @@ export class CatalogPage {
   }
 
   private async openRandom(): Promise<void> {
+    if (!this.options.libraryEnabled()) return;
     try {
       const { orderBy, sortOrder, ...rest } = this.filters;
       this.options.onOpenProblem(await fetchRandomSlug(rest), -1);
