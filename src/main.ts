@@ -8,7 +8,7 @@ import * as monaco from 'monaco-editor';
 import DOMPurify from 'dompurify';
 
 // LeetCode problem source + Problem List drawer
-import { ProblemDetail, ProblemSummary, fetchProblem } from "./leetcode/api";
+import { ProblemDetail, ProblemSummary, fetchProblem, fetchRandomSlug } from "./leetcode/api";
 import { ProblemBrowser } from "./leetcode/problemBrowser";
 
 // Person 2 imports
@@ -387,6 +387,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
     document.getElementById('prevBtn')?.addEventListener('click', () => stepProblem(-1));
     document.getElementById('nextBtn')?.addEventListener('click', () => stepProblem(1));
+    document.getElementById('shuffleBtn')?.addEventListener('click', async () => {
+      try {
+        const slug = await fetchRandomSlug();
+        history.pushState(null, '', `?problem=${encodeURIComponent(slug)}`);
+        loadLeetCodeProblem(slug, -1);
+      } catch (err) {
+        showHint(`Couldn't pick a random problem: ${(err as Error).message}`);
+      }
+    });
   }
 
   async function stepProblem(delta: number): Promise<void> {
