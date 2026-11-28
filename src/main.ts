@@ -60,12 +60,6 @@ const hintGenerator = new AdaptiveHintGenerator();
 // ============================================================================
 
 document.addEventListener('DOMContentLoaded', () => {
-  // Setup language selector
-  setupLanguageSelector();
-  
-  // Setup problem selector
-  setupProblemSelector();
-  
   // Initialize Monaco Editor
   const editor = monaco.editor.create(document.getElementById('editor')!, {
     value: `function findMax(arr: number[]): number {
@@ -90,6 +84,9 @@ document.addEventListener('DOMContentLoaded', () => {
   const language: SupportedLanguage = "typescript";
   const userId = "user-" + Math.floor(Math.random() * 1000);
   const sessionId = "session-" + Date.now();
+
+  setupLanguageSelector();
+  setupProblemSelector();
   
   const telemetry = new TelemetryTracker(
     sessionId,
