@@ -1,45 +1,51 @@
 // ============================================================================
 // Main Application Entry Point
-// Ties together all three developer tracks
+// Ties together all three developer tracks: owns the app state (current
+// problem, language, telemetry), routing between the catalog and the
+// workspace, and the Run / Submit / Hint flows. Rendering lives in
+// workspace/ and catalog/, code execution in runner/.
 // ============================================================================
 
 // Styles first: same cascade position as the former inline <style>
 import './styles/app.css';
 
-// @ts-ignore
-import * as monaco from 'monaco-editor';
-import DOMPurify from 'dompurify';
+// Workspace UI
+import { addRunSubmitShortcuts, createEditor, setEditorLanguage } from "./workspace/editor";
+import { LANGUAGE_LABELS, createLanguagePicker } from "./workspace/languagePicker";
+import { ProblemDrawer } from "./workspace/problemDrawer";
+import { ActiveProblem, DEMO_PROBLEM, DEMO_SLUG, DEMO_STARTER_CODE, fromLeetCode, paramNames, starterCode } from "./workspace/problem";
+import {
+  activateTab, renderDescription, renderLoadError, renderLoading, renderProblemHints,
+  renderTestcases, resetProblemPanels, setHeader, setupTabs
+} from "./workspace/problemView";
+import { showHint, showVerdict } from "./workspace/feedback";
+import { applyBugHuntCopy, bugHuntSeconds } from "./workspace/bugHuntTime";
+import { revealPanel } from "./ui/dom";
 
-// LeetCode problem source + Problem List drawer
-import { ProblemDetail, ProblemMeta, ProblemSummary, fetchProblem, fetchRandomSlug } from "./leetcode/api";
+// LeetCode problem source
+import { ProblemSummary, fetchProblem, fetchRandomSlug } from "./leetcode/api";
 
 // Code runner (Piston backend)
 import { RunResult, runTests } from "./runner/run";
 import { renderPending, renderRunResult } from "./runner/resultView";
-import { configureTypeScript } from "./runner/typescript";
-import { ProblemDrawer } from "./workspace/problemDrawer";
-
-// Person 2 imports
-import { BugInjectionEngine } from "./person2";
-
-// Learner progress (localStorage)
-import { onProgressChange, recordProgress } from "./learner/progress";
-
-// Feature flags (Flagsmith) and learner identity
-import { getList, getNumber, initFlags, isEnabled, onFlagsChange, setTraits } from "./flags";
-import { learnerId, learnerTraits } from "./learner/identity";
 
 // Catalog (home) page
 import { CatalogPage } from "./catalog/catalogPage";
-import { showMenu } from "./ui/menu";
+
+// Learner progress, identity and feature flags (Flagsmith)
+import { onProgressChange, recordProgress } from "./learner/progress";
+import { learnerId, learnerTraits } from "./learner/identity";
+import { getList, initFlags, isEnabled, onFlagsChange, setTraits } from "./flags";
 
 // Person 1 imports
 import {
-  CodeEditor,
   TelemetryTracker,
   BugHuntSession,
   FirestoreSessionManager
 } from "./person1";
+
+// Person 2 imports
+import { BugInjectionEngine } from "./person2";
 
 // Person 3 imports
 import {
@@ -51,10 +57,7 @@ import {
 import {
   SolveSessionDocument,
   SupportedLanguage,
-  BugRuleType,
   ChallengeVerdict,
-  InferenceRuntime,
-  TestCase,
   GenerateBugRequest,
   GenerateBugResponse,
   GradeBugHuntRequest,
@@ -69,10 +72,6 @@ import {
 // Mock objects from mocks directory
 import {
   mockGenerateBugResponse,
-  mockGradeBugHuntResponse,
-  mockAdaptiveHintResponse,
-  mockBossRoundChallenge,
-  mockGradeBossRoundResponse,
   mockSolveSessionDocument
 } from "./mocks/mocks";
 
@@ -82,110 +81,22 @@ import {
 const aiLogic = new FirebaseAILogic();
 const hintGenerator = new AdaptiveHintGenerator();
 
-const LANGUAGE_LABELS: Record<SupportedLanguage, string> = {
-  cpp: 'C++', java: 'Java', python: 'Python3', javascript: 'JavaScript', typescript: 'TypeScript'
-};
-
 // ============================================================================
 // Page Setup
 // ============================================================================
 
 document.addEventListener('DOMContentLoaded', () => {
-  // Initialize Monaco Editor
-  monaco.editor.defineTheme('provecode-dark', {
-    base: 'vs-dark',
-    inherit: true,
-    rules: [],
-    colors: {
-      'editor.background': '#262626',
-      'editor.lineHighlightBackground': '#2f2f2f',
-      'editorLineNumber.foreground': '#6b6b6b',
-      'editorLineNumber.activeForeground': '#eff1f6',
-      'editorGutter.background': '#262626'
-    }
-  });
-
-  const demoStarterCode = `function findMax(arr: number[]): number {
-  let max = arr[0];
-  for (let i = 1; i < arr.length; i++) {
-    if (arr[i] > max) {
-      max = arr[i];
-    }
-  }
-  return max;
-}`;
-
-  const editor = monaco.editor.create(document.getElementById('editor')!, {
-    value: demoStarterCode,
-    language: "typescript",
-    theme: "provecode-dark",
-    automaticLayout: true,
-    fontSize: 14,
-    minimap: { enabled: false },
-    scrollBeyondLastLine: false,
-    padding: { top: 10 },
-    renderLineHighlight: "line"
-  });
-
-  // Narrow screens: wrap long lines instead of scrolling sideways
-  const narrowScreen = window.matchMedia('(max-width: 600px)');
-  const fitEditorToScreen = () => editor.updateOptions({
-    wordWrap: narrowScreen.matches ? 'on' : 'off',
-    fontSize: narrowScreen.matches ? 13 : 14,
-    lineNumbersMinChars: narrowScreen.matches ? 3 : 5,
-    folding: !narrowScreen.matches
-  });
-  fitEditorToScreen();
-  narrowScreen.addEventListener('change', fitEditorToScreen);
-
-  configureTypeScript();
-
-  const cursorPos = document.getElementById('cursorPos');
-  editor.onDidChangeCursorPosition((e: any) => {
-    if (cursorPos) cursorPos.textContent = `Ln ${e.position.lineNumber}, Col ${e.position.column}`;
-  });
+  const editor = createEditor(document.getElementById('editor')!, DEMO_STARTER_CODE);
 
   document.getElementById('resetBtn')?.addEventListener('click', () => {
-    if (confirm("Reset the editor to the starter code?")) editor.setValue(starterCodeFor(language));
+    if (confirm("Reset the editor to the starter code?")) editor.setValue(starterCode(problem, language));
   });
 
   // ============================================================================
-  // Telemetry Setup
-  // ============================================================================
-  
-  // ============================================================================
-  // Active problem state (built-in demo or a LeetCode problem)
+  // State: the problem on screen, the language, the learner and telemetry
   // ============================================================================
 
-  interface ActiveProblem {
-    id: string;
-    title: string;
-    difficulty: "Easy" | "Medium" | "Hard";
-    description: string;           // plain text, sent to the AI features
-    testCases: TestCase[];
-    leetcode: ProblemDetail | null; // null for the built-in demo
-    meta: ProblemMeta | null;       // function signature, for running tests
-    caseArgs: string[][];           // raw argument values per test case
-    listIndex: number;              // position in the Problem List (-1 = demo)
-  }
-
-  const demoProblem: ActiveProblem = {
-    id: "prob-001",
-    title: "Find Maximum in Array",
-    difficulty: "Medium",
-    description: "Find Maximum in Array",
-    testCases: [
-      { id: "tc-1", input: "[1, 5, 3, 9, 2]", expectedOutput: "9" },
-      { id: "tc-2", input: "[-3, -1, -7, -2]", expectedOutput: "-1" },
-      { id: "tc-3", input: "[42]", expectedOutput: "42" }
-    ],
-    leetcode: null,
-    meta: { name: 'findMax', params: [{ name: 'arr', type: 'integer[]' }], return: { type: 'integer' } },
-    caseArgs: [['[1, 5, 3, 9, 2]'], ['[-3, -1, -7, -2]'], ['[42]']],
-    listIndex: -1
-  };
-
-  let problem: ActiveProblem = demoProblem;
+  let problem: ActiveProblem = DEMO_PROBLEM;
   let language: SupportedLanguage = "typescript";
   let loadToken = 0;
   // Slug of the problem most recently asked for ('demo' for the demo), which
@@ -198,6 +109,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // so kill switches like leetcode_catalog apply before the first request.
   const flagsReady = initFlags(userId, learnerTraits(language));
   onProgressChange(() => setTraits(learnerTraits(language)));
+  onFlagsChange(applyBugHuntCopy);
   const sessionId = "session-" + Date.now();
 
   let telemetry = startTelemetry();
@@ -208,22 +120,24 @@ document.addEventListener('DOMContentLoaded', () => {
     return t;
   }
 
-  const browser = new ProblemDrawer({
-    demoTitle: demoProblem.title,
+  const firestoreManager = new FirestoreSessionManager;
+
+  const drawer = new ProblemDrawer({
+    demoTitle: DEMO_PROBLEM.title,
     onSelectDemo: () => showDemoProblem(),
     onSelect: (summary, index) => loadLeetCodeProblem(summary.slug, index, summary)
   });
 
-  setupLanguageSelector();
-  setupProblemSelector();
-  setupProblemHeader();
+  createLanguagePicker(document.getElementById('langSlot') ?? document.body, () => language, switchLanguage);
+  setupProblemNavigation();
   setupTabs();
+  const avatar = document.getElementById('avatar');
+  if (avatar) avatar.title = userId;
 
   // ============================================================================
   // Routing: no ?problem → catalog, ?problem=demo → demo, ?problem=<slug> → LeetCode
   // ============================================================================
 
-  const DEMO_SLUG = 'demo';
   const catalog = new CatalogPage(document.getElementById('catalogView')!, {
     onOpenProblem: (slug, index, summary) => {
       history.pushState(null, '', `?problem=${encodeURIComponent(slug)}`);
@@ -267,7 +181,7 @@ document.addEventListener('DOMContentLoaded', () => {
     showWorkspace();
     if (slug === requestedSlug) return; // already showing or loading it
 
-    const shownSlug = problem.leetcode ? problem.leetcode.slug : (problem === demoProblem && requestedSlug ? DEMO_SLUG : null);
+    const shownSlug = problem.leetcode ? problem.leetcode.slug : (problem === DEMO_PROBLEM && requestedSlug ? DEMO_SLUG : null);
     if (slug === shownSlug) {
       // Back/forward to the problem still on screen while another one was
       // loading: cancel that load and restore the view, keeping the code.
@@ -295,22 +209,14 @@ document.addEventListener('DOMContentLoaded', () => {
     applyLibraryFlag();
     route();
   });
-  
-  // ============================================================================
-  // Accept Submission Workflow
-  // ============================================================================
-  
+
   // ============================================================================
   // Run: execute the code against the example testcases
   // ============================================================================
 
   const runButton = document.getElementById('runBtn') as HTMLButtonElement;
+  const acceptButton = document.getElementById('acceptBtn')! as HTMLButtonElement;
   let running = false;
-
-  function paramNamesFor(p: ActiveProblem): string[] {
-    if (p.meta?.classname) return ['operations', 'arguments'];
-    return (p.meta?.params ?? []).map(param => param.name);
-  }
 
   async function runCode(): Promise<RunResult | null> {
     if (running || !isEnabled('code_runner')) return null;
@@ -321,13 +227,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const resultBody = document.getElementById('resultBody')!;
     renderPending(resultBody);
     activateTab('ctab', 'result');
-    if (window.matchMedia('(max-width: 900px)').matches) {
-      document.querySelector('.console-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
+    revealPanel('.console-panel');
     try {
       const result = await runTests(language, editor.getValue(), target.meta, target.caseArgs, target.testCases,
         { allowedLanguages: getList('runnable_languages') });
-      if (problem === target) renderRunResult(resultBody, result, paramNamesFor(target), target.caseArgs);
+      if (problem === target) renderRunResult(resultBody, result, paramNames(target), target.caseArgs);
       return result;
     } finally {
       running = false;
@@ -343,19 +247,15 @@ document.addEventListener('DOMContentLoaded', () => {
   applyRunnerFlag();
   onFlagsChange(applyRunnerFlag);
 
-  // LeetCode shortcuts: Ctrl/Cmd + ' runs, Ctrl/Cmd + Enter submits
-  editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Quote, () => runButton.click());
-  editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => acceptButton.click());
-  document.addEventListener('keydown', e => {
-    if (!(e.metaKey || e.ctrlKey) || document.body.classList.contains('view-catalog')) return;
-    if (e.key === "'") { e.preventDefault(); runButton.click(); }
-    else if (e.key === 'Enter') { e.preventDefault(); acceptButton.click(); }
-  });
+  addRunSubmitShortcuts(editor, () => runButton.click(), () => acceptButton.click());
 
-  const acceptButton = document.getElementById('acceptBtn')! as HTMLButtonElement;
+  // ============================================================================
+  // Accept Submission Workflow
+  // ============================================================================
+
   acceptButton.addEventListener('click', async () => {
     const code = editor.getValue();
-    
+
     if (code.trim().length === 0) {
       alert("Please enter some code first.");
       return;
@@ -391,7 +291,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     telemetry.recordAcceptance();
-    
+
     // Generate bug using Person 2's engine. The built-in demo keeps the
     // Day 1 mock; LeetCode problems run the real engine on the user's code.
     const bugRequest: GenerateBugRequest = {
@@ -401,11 +301,11 @@ document.addEventListener('DOMContentLoaded', () => {
       acceptedCode: code,
       testCases: problem.testCases
     };
-    
+
     let bugResponse: GenerateBugResponse = mockGenerateBugResponse;
     if (problem.leetcode) {
       try {
-        bugResponse = await new BugInjectionEngine(language, problem.testCases)
+        bugResponse = await new BugInjectionEngine(language, bugRequest.testCases)
           .generateBug(code, sessionId, problem.id);
       } catch (err) {
         console.warn('Bug injection failed, falling back to Boss Round', err);
@@ -427,7 +327,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       if (problem !== target) return;
     }
-    
+
     if (bugResponse.fallbackRequired || !bugResponse.mutation) {
       console.log('Fallback required - triggering Boss Round');
       const bossRequest: BossRoundRequest = {
@@ -437,27 +337,25 @@ document.addEventListener('DOMContentLoaded', () => {
         language,
         acceptedCode: code
       };
-      
+
       const bossChallenge = await aiLogic.generateBossRoundChallenge(bossRequest);
-      showBossRound(bossChallenge, editor, sessionId, problem.id, language, onVerdict);
+      showBossRound(bossChallenge, editor, onVerdict);
       return;
     }
-    
+
     // Start the Bug Hunt loop (bring the code into view in the stacked layout)
-    if (window.matchMedia('(max-width: 900px)').matches) {
-      document.querySelector('.code-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-    showBugHunt(bugResponse.mutation, editor, telemetry, sessionId, problem.id, language, onVerdict);
+    revealPanel('.code-panel');
+    showBugHunt(bugResponse.mutation, editor, sessionId, problem.id, language, onVerdict);
   });
-  
+
   // ============================================================================
   // Hint Button
   // ============================================================================
-  
+
   const hintButton = document.getElementById('hintBtn')! as HTMLButtonElement;
   hintButton.addEventListener('click', async () => {
     telemetry.recordHintUsed();
-    
+
     const hintRequest: AdaptiveHintRequest = {
       problemId: problem.id,
       problemDescription: problem.description,
@@ -465,57 +363,37 @@ document.addEventListener('DOMContentLoaded', () => {
       currentCode: editor.getValue(),
       hintLevel: 1
     };
-    
+
     const hintResponse = await hintGenerator.generateHint(hintRequest);
     showHint(hintResponse.hintText);
   });
-  
-  // ============================================================================
-  // Firestore Session Management
-  // ============================================================================
-  
-  const firestoreManager = new FirestoreSessionManager;
-  
-  // ============================================================================
-  // UI Helper Functions
-  // ============================================================================
-  
-  function setupLanguageSelector(): void {
-    const btn = el('button', 'lang-btn');
-    btn.id = 'langBtn';
-    btn.setAttribute('aria-haspopup', 'menu');
-    btn.setAttribute('aria-label', 'Change language');
-    const label = el('span', undefined, LANGUAGE_LABELS[language]);
-    btn.appendChild(label);
-    btn.insertAdjacentHTML('beforeend',
-      '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>');
 
-    btn.addEventListener('click', () => showMenu(btn,
-      (Object.keys(LANGUAGE_LABELS) as SupportedLanguage[]).map(lang => ({
-        label: LANGUAGE_LABELS[lang], value: lang, checked: lang === language
-      })),
-      newLang => {
-        if (newLang === language) return;
-        const current = editor.getValue();
-        const untouched = current.trim() === '' || current === starterCodeFor(language);
-        if (!untouched && !confirm(`Switch to ${LANGUAGE_LABELS[newLang]}? Your ${LANGUAGE_LABELS[language]} code will be replaced with the ${LANGUAGE_LABELS[newLang]} starter code.`)) return;
-        language = newLang;
-        setTraits(learnerTraits(newLang));
-        label.textContent = LANGUAGE_LABELS[newLang];
-        monaco.editor.setModelLanguage(editor.getModel(), newLang);
-        editor.setValue(starterCodeFor(newLang));
-      },
-      { label: 'Language', columnSize: 8 }));
-    (document.getElementById('langSlot') ?? document.body).appendChild(btn);
+  // ============================================================================
+  // Language and problem switching
+  // ============================================================================
+
+  /** Language picked in the menu; false if the learner keeps their code instead. */
+  function switchLanguage(newLang: SupportedLanguage): boolean {
+    const current = editor.getValue();
+    const untouched = current.trim() === '' || current === starterCode(problem, language);
+    if (!untouched && !confirm(`Switch to ${LANGUAGE_LABELS[newLang]}? Your ${LANGUAGE_LABELS[language]} code will be replaced with the ${LANGUAGE_LABELS[newLang]} starter code.`)) return false;
+    language = newLang;
+    setTraits(learnerTraits(newLang));
+    setEditorLanguage(editor, newLang);
+    editor.setValue(starterCode(problem, newLang));
+    return true;
   }
-  
-  function setupProblemSelector(): void {
-    const btn = el('button', 'nav-btn problem-btn');
+
+  function setupProblemNavigation(): void {
+    const btn = document.createElement('button');
+    btn.className = 'nav-btn problem-btn';
     btn.id = 'problemListBtn';
     btn.title = 'Open problem list';
-    btn.appendChild(el('span', undefined, 'Problem List'));
+    const label = document.createElement('span');
+    label.textContent = 'Problem List';
+    btn.appendChild(label);
     btn.addEventListener('click', () => {
-      if (isEnabled('leetcode_catalog')) browser.open();
+      if (isEnabled('leetcode_catalog')) drawer.open();
       else document.getElementById('homeLink')?.click();
     });
     (document.getElementById('problemSlot') ?? document.body).appendChild(btn);
@@ -537,36 +415,11 @@ document.addEventListener('DOMContentLoaded', () => {
     if (delta < 0 && problem.listIndex === 0) return showDemoProblem();
     if (delta < 0 && problem.listIndex < 0) return;
     try {
-      const next = await browser.neighbor(problem.listIndex, delta);
+      const next = await drawer.neighbor(problem.listIndex, delta);
       if (next) loadLeetCodeProblem(next.problem.slug, next.index, next.problem);
     } catch (err) {
       showHint(`Couldn't load the ${delta > 0 ? 'next' : 'previous'} problem: ${(err as Error).message}`);
     }
-  }
-
-  function setupProblemHeader(): void {
-    const avatar = document.getElementById('avatar');
-    if (avatar) avatar.title = userId;
-  }
-
-  function starterCodeFor(lang: SupportedLanguage): string {
-    if (problem.leetcode) return problem.leetcode.snippets[lang] ?? '';
-    return lang === 'typescript' ? demoStarterCode : '';
-  }
-
-  function setHeader(title: string, difficulty: ActiveProblem['difficulty'] | null, tags: string[], url: string | null): void {
-    document.getElementById('problemTitle')!.textContent = title;
-    const diffTag = document.getElementById('difficultyTag')!;
-    diffTag.className = difficulty ? `tag diff-${difficulty}` : 'tag';
-    diffTag.textContent = difficulty ?? '';
-    diffTag.hidden = !difficulty;
-    document.getElementById('topicTags')!.replaceChildren(...tags.map(t => el('span', 'tag', t)));
-    const link = document.getElementById('sourceLink') as HTMLAnchorElement;
-    link.hidden = !url;
-    if (url) link.href = url;
-    const btnLabel = document.querySelector('#problemListBtn span');
-    if (btnLabel) btnLabel.textContent = title || 'Problem List';
-    document.title = title ? `${title} · ProveCode` : 'ProveCode';
   }
 
   function setProblemUrl(slug: string | null): void {
@@ -587,219 +440,51 @@ document.addEventListener('DOMContentLoaded', () => {
       detail ? detail.tags : ['Arrays', 'Iteration'],
       detail ? detail.url : null
     );
-
-    const content = document.getElementById('problemContent')!;
-    if (!detail) {
-      const tpl = document.getElementById('demoContent') as HTMLTemplateElement;
-      content.replaceChildren(tpl.content.cloneNode(true));
-      renderExamples(next.testCases);
-      applyBugHuntCopy();
-    } else if (detail.contentHtml) {
-      content.innerHTML = DOMPurify.sanitize(detail.contentHtml);
-      content.querySelectorAll('a').forEach(a => { a.target = '_blank'; a.rel = 'noopener noreferrer'; });
-    } else {
-      const locked = el('div', 'locked');
-      locked.append(
-        el('p', undefined, 'This is a LeetCode Premium problem, so its description is not available here.'),
-        Object.assign(el('a', 'link-btn', 'Open it on LeetCode ↗'), { href: detail.url, target: '_blank', rel: 'noopener noreferrer' })
-      );
-      content.replaceChildren(locked);
-    }
-    document.querySelector('[data-page="description"]')?.closest('.panel-body')?.scrollTo(0, 0);
+    renderDescription(next);
+    if (!detail) applyBugHuntCopy();
 
     renderProblemHints(detail ? detail.hints : []);
-    document.getElementById('hintList')!.replaceChildren(
-      el('p', 'empty', 'No hints yet. Use the Hint button in the top bar.'));
-    document.getElementById('resultBody')!.replaceChildren(
-      el('p', 'empty', 'You must submit your code first.'));
-    renderTestcases(next.testCases);
+    resetProblemPanels();
+    renderTestcases(next.testCases, !!detail);
     activateTab('tab', 'description');
     activateTab('ctab', 'testcase');
 
-    if (!keepEditor) editor.setValue(starterCodeFor(language));
+    if (!keepEditor) editor.setValue(starterCode(next, language));
     setProblemUrl(detail ? detail.slug : null);
-    browser.setActive(detail ? detail.slug : null);
+    drawer.setActive(detail ? detail.slug : null);
   }
 
   function showDemoProblem(): void {
     loadToken++;
     requestedSlug = DEMO_SLUG;
-    activateProblem(demoProblem);
+    activateProblem(DEMO_PROBLEM);
   }
 
   async function loadLeetCodeProblem(slug: string, listIndex: number, summary?: ProblemSummary): Promise<void> {
     const token = ++loadToken;
     requestedSlug = slug;
     setHeader(summary ? `${summary.frontendId}. ${summary.title}` : 'Loading…', summary?.difficulty ?? null, summary?.tags ?? [], null);
-    const content = document.getElementById('problemContent')!;
-    content.replaceChildren(...[90, 100, 75, 0, 95, 60].map(w => {
-      const line = el('div', 'loading-line');
-      line.style.width = `${w}%`;
-      if (!w) line.style.visibility = 'hidden';
-      return line;
-    }));
+    renderLoading();
     activateTab('tab', 'description');
 
     try {
       const detail = await fetchProblem(slug);
       if (token !== loadToken) return; // a newer selection won
-      activateProblem({
-        id: `lc-${detail.slug}`,
-        title: detail.title,
-        difficulty: detail.difficulty,
-        description: problemText(detail),
-        testCases: detail.testCases,
-        leetcode: detail,
-        meta: detail.meta,
-        caseArgs: detail.caseArgs,
-        listIndex: listIndex >= 0 ? listIndex : Math.max(Number(detail.frontendId) - 1, 0)
-      });
+      activateProblem(fromLeetCode(detail, listIndex));
     } catch (err) {
       if (token !== loadToken) return;
       setHeader("Couldn't load problem", null, [], null);
-      const box = el('div', 'error-box');
-      const retry = el('button', 'link-btn', 'Try again');
-      retry.addEventListener('click', () => loadLeetCodeProblem(slug, listIndex, summary));
-      const back = el('button', 'link-btn', 'Back to the demo problem');
-      back.addEventListener('click', () => showDemoProblem());
-      box.append(el('p', undefined, (err as Error).message), retry, document.createTextNode(' · '), back);
-      content.replaceChildren(box);
+      renderLoadError((err as Error).message, () => loadLeetCodeProblem(slug, listIndex, summary), () => showDemoProblem());
     }
   }
 
-  function problemText(detail: ProblemDetail): string {
-    if (!detail.contentHtml) return detail.title;
-    const doc = new DOMParser().parseFromString(detail.contentHtml, 'text/html');
-    return `${detail.title}\n\n${(doc.body.textContent ?? '').trim()}`;
-  }
+  // ============================================================================
+  // Bug Hunt and Boss Round
+  // ============================================================================
 
-  function renderProblemHints(hints: string[]): void {
-    const container = document.getElementById('problemHints')!;
-    container.replaceChildren();
-    if (!hints.length) return;
-    container.appendChild(el('div', 'section-label', 'Problem hints'));
-    hints.forEach((hint, i) => {
-      const item = el('details', 'hint-item');
-      const summary = el('summary', undefined, `Hint ${i + 1}`);
-      const body = el('div');
-      body.innerHTML = DOMPurify.sanitize(hint);
-      item.append(summary, body);
-      container.appendChild(item);
-    });
-  }
-
-  function el(tag: string, className?: string, text?: string): HTMLElement {
-    const node = document.createElement(tag);
-    if (className) node.className = className;
-    if (text !== undefined) node.textContent = text;
-    return node;
-  }
-
-  function renderExamples(cases: TestCase[]): void {
-    const container = document.getElementById('examples');
-    if (!container) return;
-    cases.forEach((tc, i) => {
-      container.appendChild(el('div', 'example-title', `Example ${i + 1}:`));
-      const block = el('div', 'example');
-      block.appendChild(el('b', undefined, 'Input: '));
-      block.appendChild(document.createTextNode(`arr = ${tc.input}\n`));
-      block.appendChild(el('b', undefined, 'Output: '));
-      block.appendChild(document.createTextNode(tc.expectedOutput));
-      container.appendChild(block);
-    });
-  }
-
-  function renderTestcases(cases: TestCase[]): void {
-    const chips = document.getElementById('caseChips');
-    const detail = document.getElementById('caseDetail');
-    if (!chips || !detail) return;
-    chips.replaceChildren();
-    detail.replaceChildren();
-    if (!cases.length) {
-      detail.appendChild(el('p', 'empty', 'No example testcases for this problem.'));
-      return;
-    }
-    const select = (index: number) => {
-      Array.from(chips.children).forEach((c, i) => c.classList.toggle('active', i === index));
-      const tc = cases[index];
-      const rows: HTMLElement[] = [];
-      if (problem.leetcode) {
-        // LeetCode inputs are "name = value" lines, one per parameter
-        tc.input.split('\n').forEach(line => {
-          const eq = line.indexOf(' = ');
-          rows.push(el('div', 'tc-label', eq > 0 ? `${line.slice(0, eq)} =` : 'Input'));
-          rows.push(el('code', 'tc-value', eq > 0 ? line.slice(eq + 3) : line));
-        });
-      } else {
-        rows.push(el('div', 'tc-label', 'arr ='), el('code', 'tc-value', tc.input));
-      }
-      rows.push(el('div', 'tc-label', 'Expected ='), el('code', 'tc-value', tc.expectedOutput || '—'));
-      detail.replaceChildren(...rows);
-    };
-    cases.forEach((_, i) => {
-      const chip = el('button', 'case-chip', `Case ${i + 1}`);
-      chip.addEventListener('click', () => select(i));
-      chips.appendChild(chip);
-    });
-    if (cases.length) select(0);
-  }
-
-  function activateTab(attr: 'tab' | 'ctab', name: string): void {
-    const pageAttr = attr === 'tab' ? 'page' : 'cpage';
-    document.querySelectorAll<HTMLElement>(`[data-${attr}]`).forEach(t =>
-      t.classList.toggle('active', t.dataset[attr] === name));
-    document.querySelectorAll<HTMLElement>(`[data-${pageAttr}]`).forEach(p => {
-      p.hidden = p.dataset[pageAttr] !== name;
-    });
-  }
-
-  function setupTabs(): void {
-    document.querySelectorAll<HTMLElement>('[data-tab]').forEach(t =>
-      t.addEventListener('click', () => activateTab('tab', t.dataset.tab!)));
-    document.querySelectorAll<HTMLElement>('[data-ctab]').forEach(t =>
-      t.addEventListener('click', () => activateTab('ctab', t.dataset.ctab!)));
-  }
-
-  function showResult(title: string, verdict: ChallengeVerdict, feedback: string, meta: string): void {
-    const body = document.getElementById('resultBody');
-    if (body) {
-      body.replaceChildren(
-        el('div', `result-verdict ${verdict}`, verdict === 'PROVEN' ? 'Proven' : 'Not Yet'),
-        el('div', 'result-meta', `${title} · ${meta}`),
-        el('div', 'result-feedback', feedback)
-      );
-    }
-    activateTab('ctab', 'result');
-    // In the stacked (tablet/phone) layout the console may be off-screen
-    if (window.matchMedia('(max-width: 900px)').matches) {
-      document.querySelector('.console-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-
-    const list = document.getElementById('submissionList');
-    if (list) {
-      list.querySelector('.empty')?.remove();
-      const item = el('div', 'hint-item');
-      item.appendChild(el('div', 'hint-meta', `${new Date().toLocaleTimeString()} · ${title}`));
-      item.appendChild(el('div', `result-verdict ${verdict}`, verdict === 'PROVEN' ? 'Proven' : 'Not Yet'));
-      list.prepend(item);
-    }
-  }
-  
-  /** Bug Hunt time limit from the bug_hunt_seconds remote config (default 90). */
-  function bugHuntSeconds(): number {
-    return Math.round(getNumber('bug_hunt_seconds', 15, 600));
-  }
-
-  /** Keep copy that mentions the time limit in sync with the flag. */
-  function applyBugHuntCopy(): void {
-    const seconds = String(bugHuntSeconds());
-    document.querySelectorAll('[data-bug-hunt-seconds]').forEach(el => { el.textContent = seconds; });
-  }
-  onFlagsChange(applyBugHuntCopy);
-
-  function showBugHunt(mutation: any, editor: any, telemetry: any, sessionId: string, problemId: string, language: SupportedLanguage, onVerdict?: (verdict: ChallengeVerdict) => void): void {
+  function showBugHunt(mutation: any, editor: any, sessionId: string, problemId: string, language: SupportedLanguage, onVerdict?: (verdict: ChallengeVerdict) => void): void {
     // this.editor.disable(); // Commented for Day 1
-    
+
     const bugHunt = new BugHuntSession(editor, (result) => {
       const gradeRequest: GradeBugHuntRequest = {
         sessionId,
@@ -812,11 +497,11 @@ document.addEventListener('DOMContentLoaded', () => {
         userExplanation: result.explanation,
         timeRemainingSec: result.timeTakenSec
       };
-      
+
       aiLogic.gradeBugHuntExplanation(gradeRequest).then((gradeResponse: GradeBugHuntResponse) => {
-        showBugHuntResult(gradeResponse);
+        showVerdict('Bug Hunt', gradeResponse.verdict, gradeResponse.feedback, `Graded on ${gradeResponse.executedOn}`);
         onVerdict?.(gradeResponse.verdict);
-        
+
         const sessionDoc: SolveSessionDocument = {
           ...mockSolveSessionDocument,
           sessionId,
@@ -831,20 +516,20 @@ document.addEventListener('DOMContentLoaded', () => {
             gradedBy: gradeResponse.executedOn
           }
         };
-        
+
         firestoreManager.saveSession(sessionDoc);
         console.log('Session saved:', sessionDoc.sessionId);
       });
     }, bugHuntSeconds());
-    
+
     bugHunt.start(mutation);
   }
-  
-  function showBossRound(bossChallenge: BossRoundChallenge, editor: any, sessionId: string, problemId: string, language: SupportedLanguage, onVerdict?: (verdict: ChallengeVerdict) => void): void {
+
+  function showBossRound(bossChallenge: BossRoundChallenge, editor: any, onVerdict?: (verdict: ChallengeVerdict) => void): void {
     const confirmed = confirm(
       `Boss Round Challenge:\n\n${bossChallenge.question}\n\nYour answer will be evaluated for mastery credit.`
     );
-    
+
     if (confirmed) {
       const userAnswer = prompt("Your answer:");
       if (userAnswer) {
@@ -855,35 +540,12 @@ document.addEventListener('DOMContentLoaded', () => {
           acceptedCode: editor.getValue(),
           userAnswer
         };
-        
+
         aiLogic.gradeBossRoundAnswer(gradeRequest).then((gradeResponse: GradeBossRoundResponse) => {
-          showBossRoundResult(gradeResponse);
+          showVerdict('Boss Round', gradeResponse.verdict, gradeResponse.feedback, 'Mastery check');
           onVerdict?.(gradeResponse.verdict);
         });
       }
     }
-  }
-  
-  function showHint(hintText: string): void {
-    const toast = el('div', 'toast', hintText);
-    document.body.appendChild(toast);
-    setTimeout(() => toast.remove(), 5000);
-
-    const list = document.getElementById('hintList');
-    if (list) {
-      list.querySelector('.empty')?.remove();
-      const item = el('div', 'hint-item');
-      item.appendChild(el('div', 'hint-meta', `Hint ${list.children.length + 1}`));
-      item.appendChild(el('div', undefined, hintText));
-      list.appendChild(item);
-    }
-  }
-  
-  function showBugHuntResult(gradeResponse: GradeBugHuntResponse): void {
-    showResult('Bug Hunt', gradeResponse.verdict, gradeResponse.feedback, `Graded on ${gradeResponse.executedOn}`);
-  }
-  
-  function showBossRoundResult(gradeResponse: GradeBossRoundResponse): void {
-    showResult('Boss Round', gradeResponse.verdict, gradeResponse.feedback, 'Mastery check');
   }
 });
