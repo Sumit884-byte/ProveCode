@@ -104,6 +104,17 @@ document.addEventListener('DOMContentLoaded', () => {
     renderLineHighlight: "line"
   });
 
+  // Narrow screens: wrap long lines instead of scrolling sideways
+  const narrowScreen = window.matchMedia('(max-width: 600px)');
+  const fitEditorToScreen = () => editor.updateOptions({
+    wordWrap: narrowScreen.matches ? 'on' : 'off',
+    fontSize: narrowScreen.matches ? 13 : 14,
+    lineNumbersMinChars: narrowScreen.matches ? 3 : 5,
+    folding: !narrowScreen.matches
+  });
+  fitEditorToScreen();
+  narrowScreen.addEventListener('change', fitEditorToScreen);
+
   const cursorPos = document.getElementById('cursorPos');
   editor.onDidChangeCursorPosition((e: any) => {
     if (cursorPos) cursorPos.textContent = `Ln ${e.position.lineNumber}, Col ${e.position.column}`;
@@ -225,7 +236,10 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
     
-    // Start 90-second Bug Hunt loop
+    // Start 90-second Bug Hunt loop (bring the code into view in the stacked layout)
+    if (window.matchMedia('(max-width: 900px)').matches) {
+      document.querySelector('.code-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
     showBugHunt(bugResponse.mutation, editor, telemetry, sessionId, problem.id, language);
   });
   
@@ -527,6 +541,10 @@ document.addEventListener('DOMContentLoaded', () => {
       );
     }
     activateTab('ctab', 'result');
+    // In the stacked (tablet/phone) layout the console may be off-screen
+    if (window.matchMedia('(max-width: 900px)').matches) {
+      document.querySelector('.console-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
 
     const list = document.getElementById('submissionList');
     if (list) {
