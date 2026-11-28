@@ -18,7 +18,7 @@ import {
   activateTab, renderDescription, renderLoadError, renderLoading, renderProblemHints,
   renderTestcases, resetProblemPanels, setHeader, setupTabs
 } from "./workspace/problemView";
-import { showHint, showVerdict } from "./workspace/feedback";
+import { showHint, showNotice, showVerdict } from "./workspace/feedback";
 import { applyBugHuntCopy, bugHuntSeconds } from "./workspace/bugHuntTime";
 import { revealPanel } from "./ui/dom";
 
@@ -193,7 +193,7 @@ document.addEventListener('DOMContentLoaded', () => {
     } else if (!isEnabled('leetcode_catalog')) {
       history.replaceState(null, '', `?problem=${DEMO_SLUG}`);
       showDemoProblem();
-      showHint('LeetCode problems are unavailable right now, so here is the demo challenge instead.');
+      showNotice('LeetCode problems are unavailable right now, so here is the demo challenge instead.');
     } else {
       loadLeetCodeProblem(slug, -1);
     }
@@ -286,7 +286,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!testRun || problem !== target) return; // already running, or problem switched
       if (testRun.verdict !== 'Accepted') {
         if (testRun.verdict !== 'Not Supported' && testRun.verdict !== 'Runner Unavailable') return;
-        showHint(`Tests weren't run: ${testRun.message} Continuing to the Bug Hunt anyway.`);
+        showNotice(`Tests weren't run: ${testRun.message} Continuing to the Bug Hunt anyway.`);
       }
     }
 
@@ -406,7 +406,7 @@ document.addEventListener('DOMContentLoaded', () => {
         history.pushState(null, '', `?problem=${encodeURIComponent(slug)}`);
         loadLeetCodeProblem(slug, -1);
       } catch (err) {
-        showHint(`Couldn't pick a random problem: ${(err as Error).message}`);
+        showNotice(`Couldn't pick a random problem: ${(err as Error).message}`);
       }
     });
   }
@@ -418,7 +418,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const next = await drawer.neighbor(problem.listIndex, delta);
       if (next) loadLeetCodeProblem(next.problem.slug, next.index, next.problem);
     } catch (err) {
-      showHint(`Couldn't load the ${delta > 0 ? 'next' : 'previous'} problem: ${(err as Error).message}`);
+      showNotice(`Couldn't load the ${delta > 0 ? 'next' : 'previous'} problem: ${(err as Error).message}`);
     }
   }
 

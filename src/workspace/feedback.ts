@@ -7,11 +7,16 @@ import type { ChallengeVerdict } from '../contracts';
 import { el, revealPanel } from '../ui/dom';
 import { activateTab } from './problemView';
 
-/** Show a hint as a toast and add it to the Hints tab. */
-export function showHint(hintText: string): void {
-  const toast = el('div', 'toast', hintText);
+/** Show a short-lived message (status, errors) without logging it anywhere. */
+export function showNotice(text: string): void {
+  const toast = el('div', 'toast', text);
   document.body.appendChild(toast);
   setTimeout(() => toast.remove(), 5000);
+}
+
+/** Show a hint as a toast and add it to the Hints tab. */
+export function showHint(hintText: string): void {
+  showNotice(hintText);
 
   const list = document.getElementById('hintList');
   if (list) {
