@@ -320,8 +320,7 @@ document.addEventListener('DOMContentLoaded', () => {
       alert("Please enter some code first.");
       return;
     }
-    
-    telemetry.recordAcceptance();
+    if (acceptButton.disabled) return;
 
     // Track progress for the problem as it was when submitted, even if the
     // learner switches problems before grading finishes.
@@ -332,6 +331,23 @@ document.addEventListener('DOMContentLoaded', () => {
     const onVerdict = (verdict: ChallengeVerdict) => {
       if (verdict === 'PROVEN') recordProgress(progressKey, progressTitle, progressDifficulty, 'proven');
     };
+
+    // Only accepted code goes on to the Bug Hunt, so run the tests first.
+    const target = problem;
+    acceptButton.disabled = true;
+    let testRun: RunResult | null;
+    try {
+      testRun = await runCode();
+    } finally {
+      acceptButton.disabled = false;
+    }
+    if (!testRun || problem !== target) return; // already running, or problem switched
+    if (testRun.verdict !== 'Accepted') {
+      if (testRun.verdict !== 'Not Supported' && testRun.verdict !== 'Runner Unavailable') return;
+      showHint(`Tests weren't run: ${testRun.message} Continuing to the Bug Hunt anyway.`);
+    }
+
+    telemetry.recordAcceptance();
     
     // Generate bug using Person 2's engine. The built-in demo keeps the
     // Day 1 mock; LeetCode problems run the real engine on the user's code.
