@@ -28,11 +28,22 @@ export interface ProblemDetail extends ProblemSummary {
   url: string;
 }
 
-export interface ProblemListQuery {
-  skip: number;
-  limit: number;
+export type SortField = "FRONTEND_ID" | "AC_RATE" | "DIFFICULTY";
+
+export interface ProblemFilters {
   search?: string;
   difficulty?: Difficulty | "";
+  /** "" (all), "algorithms", "database", "shell", "concurrency", "javascript", "pandas" */
+  category?: string;
+  /** topic tag slug, e.g. "array" */
+  tag?: string;
+  orderBy?: SortField;
+  sortOrder?: "ASCENDING" | "DESCENDING";
+}
+
+export interface ProblemListQuery extends ProblemFilters {
+  skip: number;
+  limit: number;
 }
 
 export interface ProblemListPage {
@@ -62,8 +73,8 @@ async function gql<T>(query: string, variables: Record<string, unknown>): Promis
 }
 
 const LIST_QUERY = `
-query problemList($skip: Int, $limit: Int, $filters: QuestionListFilterInput) {
-  questionList(categorySlug: "", limit: $limit, skip: $skip, filters: $filters) {
+query problemList($categorySlug: String, $skip: Int, $limit: Int, $filters: QuestionListFilterInput) {
+  questionList(categorySlug: $categorySlug, limit: $limit, skip: $skip, filters: $filters) {
     totalNum
     data {
       questionFrontendId title titleSlug difficulty isPaidOnly acRate
@@ -94,15 +105,24 @@ function toSummary(q: any): ProblemSummary {
   };
 }
 
-export async function fetchProblemList(query: ProblemListQuery): Promise<ProblemListPage> {
+function toFilterInput(f: ProblemFilters): Record<string, unknown> {
   const filters: Record<string, unknown> = {};
-  if (query.search?.trim()) filters.searchKeywords = query.search.trim();
-  if (query.difficulty) filters.difficulty = query.difficulty.toUpperCase();
+  if (f.search?.trim()) filters.searchKeywords = f.search.trim();
+  if (f.difficulty) filters.difficulty = f.difficulty.toUpperCase();
+  if (f.tag) filters.tags = [f.tag];
+  if (f.orderBy) {
+    filters.orderBy = f.orderBy;
+    filters.sortOrder = f.sortOrder ?? "ASCENDING";
+  }
+  return filters;
+}
 
+export async function fetchProblemList(query: ProblemListQuery): Promise<ProblemListPage> {
   const data = await gql<{ questionList: { totalNum: number; data: any[] } }>(LIST_QUERY, {
+    categorySlug: query.category ?? "",
     skip: query.skip,
     limit: query.limit,
-    filters
+    filters: toFilterInput(query)
   });
   return {
     total: data.questionList.totalNum,
@@ -177,4 +197,51 @@ function extractOutputs(contentHtml: string): string[] {
   const doc = new DOMParser().parseFromString(contentHtml, "text/html");
   const text = doc.body.textContent ?? "";
   return Array.from(text.matchAll(/Output:?\s*([^\n]+)/g), m => m[1].trim());
+}
+
+// ----------------------------------------------------------------------------
+// Counts and random picks
+// ----------------------------------------------------------------------------
+
+const countCache = new Map<string, Promise<Record<string, number>>>();
+
+/**
+ * Number of problems matching each named filter set, fetched in a single
+ * request (one aliased questionList per entry).
+ */
+export function fetchCounts(sets: Record<string, ProblemFilters>): Promise<Record<string, number>> {
+  const key = JSON.stringify(sets);
+  let cached = countCache.get(key);
+  if (!cached) {
+    const names = Object.keys(sets);
+    const vars = names.map((_, i) => `$c${i}: String, $f${i}: QuestionListFilterInput`).join(", ");
+    const fields = names.map((_, i) =>
+      `n${i}: questionList(categorySlug: $c${i}, limit: 1, skip: 0, filters: $f${i}) { totalNum }`).join("\n");
+    const variables: Record<string, unknown> = {};
+    names.forEach((name, i) => {
+      variables[`c${i}`] = sets[name].category ?? "";
+      variables[`f${i}`] = toFilterInput(sets[name]);
+    });
+    cached = gql<Record<string, { totalNum: number }>>(`query counts(${vars}) {\n${fields}\n}`, variables)
+      .then(data => Object.fromEntries(names.map((name, i) => [name, data[`n${i}`].totalNum])));
+    countCache.set(key, cached);
+    cached.catch(() => countCache.delete(key));
+  }
+  return cached;
+}
+
+const RANDOM_QUERY = `
+query random($categorySlug: String, $filters: QuestionListFilterInput) {
+  randomQuestion(categorySlug: $categorySlug, filters: $filters) { titleSlug }
+}`;
+
+/** Slug of a random problem matching the filters. */
+export async function fetchRandomSlug(f: ProblemFilters = {}): Promise<string> {
+  const { orderBy, sortOrder, ...rest } = f;
+  const data = await gql<{ randomQuestion: { titleSlug: string } | null }>(RANDOM_QUERY, {
+    categorySlug: rest.category ?? "",
+    filters: toFilterInput(rest)
+  });
+  if (!data.randomQuestion) throw new Error("No problem matches these filters");
+  return data.randomQuestion.titleSlug;
 }
