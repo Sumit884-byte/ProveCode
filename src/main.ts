@@ -14,6 +14,9 @@ import { ProblemBrowser } from "./leetcode/problemBrowser";
 // Person 2 imports
 import { BugInjectionEngine } from "./person2";
 
+// Learner progress (localStorage)
+import { recordProgress } from "./progress";
+
 // Person 1 imports
 import {
   CodeEditor,
@@ -199,6 +202,16 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     
     telemetry.recordAcceptance();
+
+    // Track progress for the problem as it was when submitted, even if the
+    // learner switches problems before grading finishes.
+    const progressKey = problem.leetcode ? problem.leetcode.slug : '__demo__';
+    const progressTitle = problem.title;
+    const progressDifficulty = problem.difficulty;
+    recordProgress(progressKey, progressTitle, progressDifficulty, 'attempted');
+    const onVerdict = (verdict: ChallengeVerdict) => {
+      if (verdict === 'PROVEN') recordProgress(progressKey, progressTitle, progressDifficulty, 'proven');
+    };
     
     // Generate bug using Person 2's engine. The built-in demo keeps the
     // Day 1 mock; LeetCode problems run the real engine on the user's code.
@@ -232,7 +245,7 @@ document.addEventListener('DOMContentLoaded', () => {
       };
       
       const bossChallenge = await aiLogic.generateBossRoundChallenge(bossRequest);
-      showBossRound(bossChallenge, editor, sessionId, problem.id, language);
+      showBossRound(bossChallenge, editor, sessionId, problem.id, language, onVerdict);
       return;
     }
     
@@ -240,7 +253,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (window.matchMedia('(max-width: 900px)').matches) {
       document.querySelector('.code-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
-    showBugHunt(bugResponse.mutation, editor, telemetry, sessionId, problem.id, language);
+    showBugHunt(bugResponse.mutation, editor, telemetry, sessionId, problem.id, language, onVerdict);
   });
   
   // ============================================================================
@@ -556,7 +569,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
   
-  function showBugHunt(mutation: any, editor: any, telemetry: any, sessionId: string, problemId: string, language: SupportedLanguage): void {
+  function showBugHunt(mutation: any, editor: any, telemetry: any, sessionId: string, problemId: string, language: SupportedLanguage, onVerdict?: (verdict: ChallengeVerdict) => void): void {
     // this.editor.disable(); // Commented for Day 1
     
     const bugHunt = new BugHuntSession(editor, (result) => {
@@ -574,6 +587,7 @@ document.addEventListener('DOMContentLoaded', () => {
       
       aiLogic.gradeBugHuntExplanation(gradeRequest).then((gradeResponse: GradeBugHuntResponse) => {
         showBugHuntResult(gradeResponse);
+        onVerdict?.(gradeResponse.verdict);
         
         const sessionDoc: SolveSessionDocument = {
           ...mockSolveSessionDocument,
@@ -598,7 +612,7 @@ document.addEventListener('DOMContentLoaded', () => {
     bugHunt.start(mutation);
   }
   
-  function showBossRound(bossChallenge: BossRoundChallenge, editor: any, sessionId: string, problemId: string, language: SupportedLanguage): void {
+  function showBossRound(bossChallenge: BossRoundChallenge, editor: any, sessionId: string, problemId: string, language: SupportedLanguage, onVerdict?: (verdict: ChallengeVerdict) => void): void {
     const confirmed = confirm(
       `Boss Round Challenge:\n\n${bossChallenge.question}\n\nYour answer will be evaluated for mastery credit.`
     );
@@ -616,6 +630,7 @@ document.addEventListener('DOMContentLoaded', () => {
         
         aiLogic.gradeBossRoundAnswer(gradeRequest).then((gradeResponse: GradeBossRoundResponse) => {
           showBossRoundResult(gradeResponse);
+          onVerdict?.(gradeResponse.verdict);
         });
       }
     }
