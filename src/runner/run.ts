@@ -43,11 +43,12 @@ export async function runTests(
   code: string,
   meta: ProblemMeta | null,
   caseArgs: string[][],
-  testCases: TestCase[]
+  testCases: TestCase[],
+  options: { allowedLanguages?: readonly string[] } = {}
 ): Promise<RunResult> {
   const blank = (verdict: RunVerdict, message: string): RunResult => ({ verdict, cases: [], message, runtimeMs: null });
 
-  const reason = unsupportedReason(language, meta);
+  const reason = unsupportedReason(language, meta, options.allowedLanguages);
   if (reason) return blank("Not Supported", reason);
 
   let source = code;

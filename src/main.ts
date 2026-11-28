@@ -23,7 +23,7 @@ import { BugInjectionEngine } from "./person2";
 import { onProgressChange, recordProgress } from "./progress";
 
 // Feature flags (Flagsmith) and learner identity
-import { initFlags, setTraits } from "./flags";
+import { getList, initFlags, isEnabled, onFlagsChange, setTraits } from "./flags";
 import { learnerId, learnerTraits } from "./learner";
 
 // Catalog (home) page
@@ -287,7 +287,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   async function runCode(): Promise<RunResult | null> {
-    if (running) return null;
+    if (running || !isEnabled('code_runner')) return null;
     running = true;
     runButton.disabled = true;
     runButton.classList.add('busy');
@@ -299,7 +299,8 @@ document.addEventListener('DOMContentLoaded', () => {
       document.querySelector('.console-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
     try {
-      const result = await runTests(language, editor.getValue(), target.meta, target.caseArgs, target.testCases);
+      const result = await runTests(language, editor.getValue(), target.meta, target.caseArgs, target.testCases,
+        { allowedLanguages: getList('runnable_languages') });
       if (problem === target) renderRunResult(resultBody, result, paramNamesFor(target), target.caseArgs);
       return result;
     } finally {
@@ -310,6 +311,11 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   runButton.addEventListener('click', () => { runCode(); });
+
+  // Flag: code_runner hides Run when the runner is switched off
+  const applyRunnerFlag = () => { runButton.hidden = !isEnabled('code_runner'); };
+  applyRunnerFlag();
+  onFlagsChange(applyRunnerFlag);
 
   // LeetCode shortcuts: Ctrl/Cmd + ' runs, Ctrl/Cmd + Enter submits
   editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Quote, () => runButton.click());
@@ -340,19 +346,22 @@ document.addEventListener('DOMContentLoaded', () => {
       if (verdict === 'PROVEN') recordProgress(progressKey, progressTitle, progressDifficulty, 'proven');
     };
 
-    // Only accepted code goes on to the Bug Hunt, so run the tests first.
+    // Only accepted code goes on to the Bug Hunt, so run the tests first
+    // (unless the code_runner flag has the runner switched off).
     const target = problem;
-    acceptButton.disabled = true;
-    let testRun: RunResult | null;
-    try {
-      testRun = await runCode();
-    } finally {
-      acceptButton.disabled = false;
-    }
-    if (!testRun || problem !== target) return; // already running, or problem switched
-    if (testRun.verdict !== 'Accepted') {
-      if (testRun.verdict !== 'Not Supported' && testRun.verdict !== 'Runner Unavailable') return;
-      showHint(`Tests weren't run: ${testRun.message} Continuing to the Bug Hunt anyway.`);
+    if (isEnabled('code_runner')) {
+      acceptButton.disabled = true;
+      let testRun: RunResult | null;
+      try {
+        testRun = await runCode();
+      } finally {
+        acceptButton.disabled = false;
+      }
+      if (!testRun || problem !== target) return; // already running, or problem switched
+      if (testRun.verdict !== 'Accepted') {
+        if (testRun.verdict !== 'Not Supported' && testRun.verdict !== 'Runner Unavailable') return;
+        showHint(`Tests weren't run: ${testRun.message} Continuing to the Bug Hunt anyway.`);
+      }
     }
 
     telemetry.recordAcceptance();
@@ -381,8 +390,9 @@ document.addEventListener('DOMContentLoaded', () => {
     // The engine only simulates whether its mutation breaks a test. When the
     // runner is available, check for real: a mutant that still passes (or no
     // longer compiles) isn't a fair logic bug to hunt, so use the Boss Round.
-    if (target.leetcode && bugResponse.mutation) {
-      const mutant = await runTests(language, bugResponse.mutation.mutatedCode, target.meta, target.caseArgs, target.testCases);
+    if (target.leetcode && bugResponse.mutation && isEnabled('code_runner') && isEnabled('verify_mutations')) {
+      const mutant = await runTests(language, bugResponse.mutation.mutatedCode, target.meta, target.caseArgs, target.testCases,
+        { allowedLanguages: getList('runnable_languages') });
       const breaksATest = mutant.verdict === 'Wrong Answer' || mutant.verdict === 'Runtime Error' || mutant.verdict === 'Time Limit Exceeded';
       const unverifiable = mutant.verdict === 'Not Supported' || mutant.verdict === 'Runner Unavailable';
       if (!breaksATest && !unverifiable) {

@@ -26,10 +26,23 @@ export const RUNNABLE_LANGUAGES: SupportedLanguage[] = ["javascript", "typescrip
 
 const SUPPORTED_TYPES = /^(integer|long|double|float|boolean|string|character|ListNode|TreeNode|void)(\[\])*$|^list<.*>$/;
 
-/** Why this problem can't be run in this language, or null if it can. */
-export function unsupportedReason(language: SupportedLanguage, meta: ProblemMeta | null): string | null {
-  if (!RUNNABLE_LANGUAGES.includes(language)) {
-    return `Running ${language === "cpp" ? "C++" : "Java"} code isn't supported yet. Switch to JavaScript, TypeScript or Python to run tests.`;
+const LANGUAGE_NAMES: Record<SupportedLanguage, string> = {
+  javascript: "JavaScript", typescript: "TypeScript", python: "Python", java: "Java", cpp: "C++"
+};
+
+/**
+ * Why this problem can't be run in this language, or null if it can.
+ * @param allowed languages currently allowed to run (e.g. from a feature
+ *   flag); only languages with a harness can ever run.
+ */
+export function unsupportedReason(
+  language: SupportedLanguage, meta: ProblemMeta | null, allowed: readonly string[] = RUNNABLE_LANGUAGES
+): string | null {
+  const runnable = RUNNABLE_LANGUAGES.filter(l => allowed.includes(l));
+  if (!runnable.includes(language)) {
+    const options = runnable.map(l => LANGUAGE_NAMES[l]).join(", ");
+    const why = RUNNABLE_LANGUAGES.includes(language) ? "is turned off right now" : "isn't supported yet";
+    return `Running ${LANGUAGE_NAMES[language]} code ${why}.${options ? ` Switch to ${options} to run tests.` : ""}`;
   }
   if (!meta || meta.manual) return "This problem's format can't be run automatically.";
   const types = meta.classname
