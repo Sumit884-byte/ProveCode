@@ -17,6 +17,9 @@ import { BugInjectionEngine } from "./person2";
 // Learner progress (localStorage)
 import { recordProgress } from "./progress";
 
+// Catalog (home) page
+import { CatalogPage } from "./catalog/catalogPage";
+
 // Person 1 imports
 import {
   CodeEditor,
@@ -184,9 +187,54 @@ document.addEventListener('DOMContentLoaded', () => {
   setupProblemHeader();
   setupTabs();
 
-  const initialSlug = new URLSearchParams(location.search).get('problem');
-  if (initialSlug) loadLeetCodeProblem(initialSlug, -1);
-  else showDemoProblem();
+  // ============================================================================
+  // Routing: no ?problem → catalog, ?problem=demo → demo, ?problem=<slug> → LeetCode
+  // ============================================================================
+
+  const DEMO_SLUG = 'demo';
+  const catalog = new CatalogPage(document.getElementById('catalogView')!, {
+    onOpenProblem: (slug, index, summary) => {
+      history.pushState(null, '', `?problem=${encodeURIComponent(slug)}`);
+      showWorkspace();
+      loadLeetCodeProblem(slug, index, summary);
+    },
+    onOpenDemo: () => {
+      history.pushState(null, '', `?problem=${DEMO_SLUG}`);
+      showWorkspace();
+      showDemoProblem();
+    }
+  });
+
+  function showWorkspace(): void {
+    document.body.classList.remove('view-catalog');
+    window.scrollTo(0, 0);
+  }
+
+  function route(): void {
+    const slug = new URLSearchParams(location.search).get('problem');
+    if (!slug) {
+      document.body.classList.add('view-catalog');
+      document.title = 'Problems · ProveCode';
+      catalog.show();
+      return;
+    }
+    showWorkspace();
+    if (slug === DEMO_SLUG) {
+      if (problem !== demoProblem || !document.getElementById('problemTitle')!.textContent) showDemoProblem();
+    } else if (problem.leetcode?.slug !== slug) {
+      loadLeetCodeProblem(slug, -1);
+    } else {
+      document.title = `${problem.leetcode.frontendId}. ${problem.title} · ProveCode`;
+    }
+  }
+
+  document.getElementById('homeLink')?.addEventListener('click', e => {
+    e.preventDefault();
+    history.pushState(null, '', location.pathname);
+    route();
+  });
+  window.addEventListener('popstate', route);
+  route();
   
   // ============================================================================
   // Accept Submission Workflow
@@ -359,8 +407,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function setProblemUrl(slug: string | null): void {
     const url = new URL(location.href);
-    if (slug) url.searchParams.set('problem', slug);
-    else url.searchParams.delete('problem');
+    url.searchParams.set('problem', slug ?? DEMO_SLUG);
     history.replaceState(null, '', url);
   }
 

@@ -245,3 +245,19 @@ export async function fetchRandomSlug(f: ProblemFilters = {}): Promise<string> {
   if (!data.randomQuestion) throw new Error("No problem matches these filters");
   return data.randomQuestion.titleSlug;
 }
+
+export interface DailyChallenge {
+  date: string; // YYYY-MM-DD (UTC)
+  problem: Pick<ProblemSummary, "frontendId" | "title" | "slug" | "difficulty">;
+}
+
+/** Today's daily challenge problem. */
+export async function fetchDaily(): Promise<DailyChallenge> {
+  const data = await gql<{ activeDailyCodingChallengeQuestion: any }>(
+    `{ activeDailyCodingChallengeQuestion { date question { questionFrontendId title titleSlug difficulty } } }`, {});
+  const d = data.activeDailyCodingChallengeQuestion;
+  return {
+    date: d.date,
+    problem: { frontendId: d.question.questionFrontendId, title: d.question.title, slug: d.question.titleSlug, difficulty: d.question.difficulty }
+  };
+}
