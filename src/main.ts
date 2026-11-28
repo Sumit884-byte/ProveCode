@@ -8,7 +8,12 @@ import * as monaco from 'monaco-editor';
 import DOMPurify from 'dompurify';
 
 // LeetCode problem source + Problem List drawer
-import { ProblemDetail, ProblemSummary, fetchProblem, fetchRandomSlug } from "./leetcode/api";
+import { ProblemDetail, ProblemMeta, ProblemSummary, fetchProblem, fetchRandomSlug } from "./leetcode/api";
+
+// Code runner (Piston backend)
+import { RunResult, runTests } from "./runner/run";
+import { renderPending, renderRunResult } from "./runner/resultView";
+import { configureTypeScript } from "./runner/typescript";
 import { ProblemBrowser } from "./leetcode/problemBrowser";
 
 // Person 2 imports
@@ -126,6 +131,8 @@ document.addEventListener('DOMContentLoaded', () => {
   fitEditorToScreen();
   narrowScreen.addEventListener('change', fitEditorToScreen);
 
+  configureTypeScript();
+
   const cursorPos = document.getElementById('cursorPos');
   editor.onDidChangeCursorPosition((e: any) => {
     if (cursorPos) cursorPos.textContent = `Ln ${e.position.lineNumber}, Col ${e.position.column}`;
@@ -150,6 +157,8 @@ document.addEventListener('DOMContentLoaded', () => {
     description: string;           // plain text, sent to the AI features
     testCases: TestCase[];
     leetcode: ProblemDetail | null; // null for the built-in demo
+    meta: ProblemMeta | null;       // function signature, for running tests
+    caseArgs: string[][];           // raw argument values per test case
     listIndex: number;              // position in the Problem List (-1 = demo)
   }
 
@@ -164,6 +173,8 @@ document.addEventListener('DOMContentLoaded', () => {
       { id: "tc-3", input: "[42]", expectedOutput: "42" }
     ],
     leetcode: null,
+    meta: { name: 'findMax', params: [{ name: 'arr', type: 'integer[]' }], return: { type: 'integer' } },
+    caseArgs: [['[1, 5, 3, 9, 2]'], ['[-3, -1, -7, -2]'], ['[42]']],
     listIndex: -1
   };
 
@@ -255,6 +266,52 @@ document.addEventListener('DOMContentLoaded', () => {
   // Accept Submission Workflow
   // ============================================================================
   
+  // ============================================================================
+  // Run: execute the code against the example testcases
+  // ============================================================================
+
+  const runButton = document.getElementById('runBtn') as HTMLButtonElement;
+  let running = false;
+
+  function paramNamesFor(p: ActiveProblem): string[] {
+    if (p.meta?.classname) return ['operations', 'arguments'];
+    return (p.meta?.params ?? []).map(param => param.name);
+  }
+
+  async function runCode(): Promise<RunResult | null> {
+    if (running) return null;
+    running = true;
+    runButton.disabled = true;
+    runButton.classList.add('busy');
+    const target = problem;
+    const resultBody = document.getElementById('resultBody')!;
+    renderPending(resultBody);
+    activateTab('ctab', 'result');
+    if (window.matchMedia('(max-width: 900px)').matches) {
+      document.querySelector('.console-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    try {
+      const result = await runTests(language, editor.getValue(), target.meta, target.caseArgs, target.testCases);
+      if (problem === target) renderRunResult(resultBody, result, paramNamesFor(target), target.caseArgs);
+      return result;
+    } finally {
+      running = false;
+      runButton.disabled = false;
+      runButton.classList.remove('busy');
+    }
+  }
+
+  runButton.addEventListener('click', () => { runCode(); });
+
+  // LeetCode shortcuts: Ctrl/Cmd + ' runs, Ctrl/Cmd + Enter submits
+  editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Quote, () => runButton.click());
+  editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => acceptButton.click());
+  document.addEventListener('keydown', e => {
+    if (!(e.metaKey || e.ctrlKey) || document.body.classList.contains('view-catalog')) return;
+    if (e.key === "'") { e.preventDefault(); runButton.click(); }
+    else if (e.key === 'Enter') { e.preventDefault(); acceptButton.click(); }
+  });
+
   const acceptButton = document.getElementById('acceptBtn')! as HTMLButtonElement;
   acceptButton.addEventListener('click', async () => {
     const code = editor.getValue();
@@ -514,6 +571,8 @@ document.addEventListener('DOMContentLoaded', () => {
         description: problemText(detail),
         testCases: detail.testCases,
         leetcode: detail,
+        meta: detail.meta,
+        caseArgs: detail.caseArgs,
         listIndex: listIndex >= 0 ? listIndex : Math.max(Number(detail.frontendId) - 1, 0)
       });
     } catch (err) {

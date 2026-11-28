@@ -10,6 +10,14 @@ import * as monaco from 'monaco-editor';
 
 /** Types LeetCode provides to TypeScript solutions without imports. */
 const LEETCODE_TYPES = `
+declare const console: {
+  log(...data: any[]): void;
+  error(...data: any[]): void;
+  warn(...data: any[]): void;
+  info(...data: any[]): void;
+  debug(...data: any[]): void;
+  table(...data: any[]): void;
+};
 declare class ListNode {
   val: number;
   next: ListNode | null;
