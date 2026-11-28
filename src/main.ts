@@ -369,6 +369,20 @@ document.addEventListener('DOMContentLoaded', () => {
         bugResponse = { success: false, fallbackRequired: true };
       }
     }
+
+    // The engine only simulates whether its mutation breaks a test. When the
+    // runner is available, check for real: a mutant that still passes (or no
+    // longer compiles) isn't a fair logic bug to hunt, so use the Boss Round.
+    if (target.leetcode && bugResponse.mutation) {
+      const mutant = await runTests(language, bugResponse.mutation.mutatedCode, target.meta, target.caseArgs, target.testCases);
+      const breaksATest = mutant.verdict === 'Wrong Answer' || mutant.verdict === 'Runtime Error' || mutant.verdict === 'Time Limit Exceeded';
+      const unverifiable = mutant.verdict === 'Not Supported' || mutant.verdict === 'Runner Unavailable';
+      if (!breaksATest && !unverifiable) {
+        console.log(`Mutation ${bugResponse.mutation.ruleApplied} gives ${mutant.verdict}, not a failing test; using the Boss Round`);
+        bugResponse = { success: true, fallbackRequired: true };
+      }
+      if (problem !== target) return;
+    }
     
     if (bugResponse.fallbackRequired || !bugResponse.mutation) {
       console.log('Fallback required - triggering Boss Round');
