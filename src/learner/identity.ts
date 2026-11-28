@@ -5,7 +5,7 @@
 // ============================================================================
 
 import { progressStats } from "./progress";
-import type { Traits } from "./flags";
+import type { Traits } from "../flags";
 
 const STORAGE_KEY = "provecode.learnerId";
 

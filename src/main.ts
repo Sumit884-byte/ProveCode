@@ -17,17 +17,17 @@ import { ProblemDetail, ProblemMeta, ProblemSummary, fetchProblem, fetchRandomSl
 import { RunResult, runTests } from "./runner/run";
 import { renderPending, renderRunResult } from "./runner/resultView";
 import { configureTypeScript } from "./runner/typescript";
-import { ProblemBrowser } from "./leetcode/problemBrowser";
+import { ProblemDrawer } from "./workspace/problemDrawer";
 
 // Person 2 imports
 import { BugInjectionEngine } from "./person2";
 
 // Learner progress (localStorage)
-import { onProgressChange, recordProgress } from "./progress";
+import { onProgressChange, recordProgress } from "./learner/progress";
 
 // Feature flags (Flagsmith) and learner identity
 import { getList, getNumber, initFlags, isEnabled, onFlagsChange, setTraits } from "./flags";
-import { learnerId, learnerTraits } from "./learner";
+import { learnerId, learnerTraits } from "./learner/identity";
 
 // Catalog (home) page
 import { CatalogPage } from "./catalog/catalogPage";
@@ -208,7 +208,7 @@ document.addEventListener('DOMContentLoaded', () => {
     return t;
   }
 
-  const browser = new ProblemBrowser({
+  const browser = new ProblemDrawer({
     demoTitle: demoProblem.title,
     onSelectDemo: () => showDemoProblem(),
     onSelect: (summary, index) => loadLeetCodeProblem(summary.slug, index, summary)

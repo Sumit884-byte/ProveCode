@@ -4,7 +4,7 @@
 // passes its Bug Hunt or Boss Round. Proven never downgrades.
 // ============================================================================
 
-import type { Difficulty } from "./leetcode/api";
+import type { Difficulty } from "../leetcode/api";
 
 export type ProgressStatus = "attempted" | "proven";
 

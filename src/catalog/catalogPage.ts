@@ -9,7 +9,7 @@ import {
   DailyChallenge, Difficulty, ProblemFilters, ProblemSummary, SortField,
   fetchCounts, fetchDaily, fetchProblemList, fetchRandomSlug
 } from "../leetcode/api";
-import { onProgressChange, progressStats, progressStatus } from "../progress";
+import { onProgressChange, progressStats, progressStatus } from "../learner/progress";
 import { showMenu } from "../ui/menu";
 
 const PAGE_SIZE = 50;
