@@ -250,6 +250,7 @@ export class BugHuntSession {
     timer.style.borderRadius = '5px';
     timer.style.fontFamily = 'monospace';
     timer.style.zIndex = '1000';
+    timer.className = 'bug-hunt-timer';
     timer.innerText = '90s';
     document.body.appendChild(timer);
     return timer;

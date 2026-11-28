@@ -61,18 +61,48 @@ const hintGenerator = new AdaptiveHintGenerator();
 
 document.addEventListener('DOMContentLoaded', () => {
   // Initialize Monaco Editor
-  const editor = monaco.editor.create(document.getElementById('editor')!, {
-    value: `function findMax(arr: number[]): number {
+  monaco.editor.defineTheme('provecode-dark', {
+    base: 'vs-dark',
+    inherit: true,
+    rules: [],
+    colors: {
+      'editor.background': '#262626',
+      'editor.lineHighlightBackground': '#2f2f2f',
+      'editorLineNumber.foreground': '#6b6b6b',
+      'editorLineNumber.activeForeground': '#eff1f6',
+      'editorGutter.background': '#262626'
+    }
+  });
+
+  const starterCode = `function findMax(arr: number[]): number {
   let max = arr[0];
   for (let i = 1; i < arr.length; i++) {
     if (arr[i] > max) {
       max = arr[i];
     }
   }
-  return max;`,
+  return max;
+}`;
+
+  const editor = monaco.editor.create(document.getElementById('editor')!, {
+    value: starterCode,
     language: "typescript",
-    theme: "vs-dark",
-    automaticLayout: true
+    theme: "provecode-dark",
+    automaticLayout: true,
+    fontSize: 14,
+    minimap: { enabled: false },
+    scrollBeyondLastLine: false,
+    padding: { top: 10 },
+    renderLineHighlight: "line"
+  });
+
+  const cursorPos = document.getElementById('cursorPos');
+  editor.onDidChangeCursorPosition((e: any) => {
+    if (cursorPos) cursorPos.textContent = `Ln ${e.position.lineNumber}, Col ${e.position.column}`;
+  });
+
+  document.getElementById('resetBtn')?.addEventListener('click', () => {
+    if (confirm("Reset the editor to the starter code?")) editor.setValue(starterCode);
   });
 
   // ============================================================================
@@ -108,6 +138,11 @@ document.addEventListener('DOMContentLoaded', () => {
     { id: "tc-2", input: "[-3, -1, -7, -2]", expectedOutput: "-1" },
     { id: "tc-3", input: "[42]", expectedOutput: "42" }
   ];
+
+  setupProblemHeader();
+  renderExamples(testCases);
+  renderTestcases(testCases);
+  setupTabs();
   
   // ============================================================================
   // Accept Submission Workflow
@@ -198,7 +233,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const newLang = (e.target as HTMLSelectElement).value as SupportedLanguage;
       console.log(`Language changed to: ${newLang}`);
     });
-    document.body.appendChild(langSelect);
+    (document.getElementById('langSlot') ?? document.body).appendChild(langSelect);
   }
   
   function setupProblemSelector(): void {
@@ -209,7 +244,96 @@ document.addEventListener('DOMContentLoaded', () => {
       <option value="prob-003">Binary Search</option>
     `;
     probSelect.value = problemId;
-    document.body.appendChild(probSelect);
+    (document.getElementById('problemSlot') ?? document.body).appendChild(probSelect);
+  }
+
+  function setupProblemHeader(): void {
+    const tag = document.getElementById('difficultyTag');
+    if (tag) {
+      tag.textContent = difficulty;
+      tag.classList.add(`diff-${difficulty}`);
+    }
+    const avatar = document.getElementById('avatar');
+    if (avatar) avatar.title = userId;
+  }
+
+  function el(tag: string, className?: string, text?: string): HTMLElement {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function renderExamples(cases: TestCase[]): void {
+    const container = document.getElementById('examples');
+    if (!container) return;
+    cases.forEach((tc, i) => {
+      container.appendChild(el('div', 'example-title', `Example ${i + 1}:`));
+      const block = el('div', 'example');
+      block.appendChild(el('b', undefined, 'Input: '));
+      block.appendChild(document.createTextNode(`arr = ${tc.input}\n`));
+      block.appendChild(el('b', undefined, 'Output: '));
+      block.appendChild(document.createTextNode(tc.expectedOutput));
+      container.appendChild(block);
+    });
+  }
+
+  function renderTestcases(cases: TestCase[]): void {
+    const chips = document.getElementById('caseChips');
+    const detail = document.getElementById('caseDetail');
+    if (!chips || !detail) return;
+    const select = (index: number) => {
+      Array.from(chips.children).forEach((c, i) => c.classList.toggle('active', i === index));
+      detail.replaceChildren(
+        el('div', 'tc-label', 'arr ='),
+        el('code', 'tc-value', cases[index].input),
+        el('div', 'tc-label', 'Expected ='),
+        el('code', 'tc-value', cases[index].expectedOutput)
+      );
+    };
+    cases.forEach((_, i) => {
+      const chip = el('button', 'case-chip', `Case ${i + 1}`);
+      chip.addEventListener('click', () => select(i));
+      chips.appendChild(chip);
+    });
+    if (cases.length) select(0);
+  }
+
+  function activateTab(attr: 'tab' | 'ctab', name: string): void {
+    const pageAttr = attr === 'tab' ? 'page' : 'cpage';
+    document.querySelectorAll<HTMLElement>(`[data-${attr}]`).forEach(t =>
+      t.classList.toggle('active', t.dataset[attr] === name));
+    document.querySelectorAll<HTMLElement>(`[data-${pageAttr}]`).forEach(p => {
+      p.hidden = p.dataset[pageAttr] !== name;
+    });
+  }
+
+  function setupTabs(): void {
+    document.querySelectorAll<HTMLElement>('[data-tab]').forEach(t =>
+      t.addEventListener('click', () => activateTab('tab', t.dataset.tab!)));
+    document.querySelectorAll<HTMLElement>('[data-ctab]').forEach(t =>
+      t.addEventListener('click', () => activateTab('ctab', t.dataset.ctab!)));
+  }
+
+  function showResult(title: string, verdict: ChallengeVerdict, feedback: string, meta: string): void {
+    const body = document.getElementById('resultBody');
+    if (body) {
+      body.replaceChildren(
+        el('div', `result-verdict ${verdict}`, verdict === 'PROVEN' ? 'Proven' : 'Not Yet'),
+        el('div', 'result-meta', `${title} · ${meta}`),
+        el('div', 'result-feedback', feedback)
+      );
+    }
+    activateTab('ctab', 'result');
+
+    const list = document.getElementById('submissionList');
+    if (list) {
+      list.querySelector('.empty')?.remove();
+      const item = el('div', 'hint-item');
+      item.appendChild(el('div', 'hint-meta', `${new Date().toLocaleTimeString()} · ${title}`));
+      item.appendChild(el('div', `result-verdict ${verdict}`, verdict === 'PROVEN' ? 'Proven' : 'Not Yet'));
+      list.prepend(item);
+    }
   }
   
   function showBugHunt(mutation: any, editor: any, telemetry: any, sessionId: string, problemId: string, language: SupportedLanguage): void {
@@ -278,64 +402,25 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   
   function showHint(hintText: string): void {
-    const hintBox = document.createElement('div');
-    hintBox.style.position = 'fixed';
-    hintBox.style.bottom = '20px';
-    hintBox.style.left = '20px';
-    hintBox.style.background = 'rgba(0, 150, 255, 0.9)';
-    hintBox.style.color = 'white';
-    hintBox.style.padding = '15px 20px';
-    hintBox.style.borderRadius = '5px';
-    hintBox.style.zIndex = '1000';
-    hintBox.style.maxWidth = '300px';
-    hintBox.innerHTML = `<strong>Hint:</strong> ${hintText}`;
-    document.body.appendChild(hintBox);
-    
-    setTimeout(() => hintBox?.remove(), 5000);
+    const toast = el('div', 'toast', hintText);
+    document.body.appendChild(toast);
+    setTimeout(() => toast.remove(), 5000);
+
+    const list = document.getElementById('hintList');
+    if (list) {
+      list.querySelector('.empty')?.remove();
+      const item = el('div', 'hint-item');
+      item.appendChild(el('div', 'hint-meta', `Hint ${list.children.length + 1}`));
+      item.appendChild(el('div', undefined, hintText));
+      list.appendChild(item);
+    }
   }
   
   function showBugHuntResult(gradeResponse: GradeBugHuntResponse): void {
-    const resultDiv = document.createElement('div');
-    resultDiv.style.position = 'fixed';
-    resultDiv.style.top = '50%';
-    resultDiv.style.left = '50%';
-    resultDiv.style.transform = 'translate(-50%, -50%)';
-    resultDiv.style.background = gradeResponse.verdict === 'PROVEN' ? 'rgba(0, 200, 0, 0.9)' : 'rgba(255, 0, 0, 0.9)';
-    resultDiv.style.color = 'white';
-    resultDiv.style.padding = '30px 50px';
-    resultDiv.style.borderRadius = '10px';
-    resultDiv.style.zIndex = '2000';
-    resultDiv.innerHTML = `
-      <h2>${gradeResponse.verdict}!</h2>
-      <p>${gradeResponse.feedback}</p>
-      <p>Executed on: ${gradeResponse.executedOn}</p>
-    `;
-    document.body.appendChild(resultDiv);
-    
-    setTimeout(() => resultDiv?.remove(), 5000);
-    
-    // Re-enable editor
-    // if (editor.enable) editor.enable();
-    // if (editor.setOptions) editor.setOptions({ readOnly: false });
+    showResult('Bug Hunt', gradeResponse.verdict, gradeResponse.feedback, `Graded on ${gradeResponse.executedOn}`);
   }
   
   function showBossRoundResult(gradeResponse: GradeBossRoundResponse): void {
-    const resultDiv = document.createElement('div');
-    resultDiv.style.position = 'fixed';
-    resultDiv.style.top = '50%';
-    resultDiv.style.left = '50%';
-    resultDiv.style.transform = 'translate(-50%, -50%)';
-    resultDiv.style.background = gradeResponse.verdict === 'PROVEN' ? 'rgba(0, 200, 0, 0.9)' : 'rgba(255, 165, 0, 0.9)';
-    resultDiv.style.color = 'white';
-    resultDiv.style.padding = '30px 50px';
-    resultDiv.style.borderRadius = '10px';
-    resultDiv.style.zIndex = '2000';
-    resultDiv.innerHTML = `
-      <h2>${gradeResponse.verdict}!</h2>
-      <p>${gradeResponse.feedback}</p>
-    `;
-    document.body.appendChild(resultDiv);
-    
-    setTimeout(() => resultDiv?.remove(), 5000);
+    showResult('Boss Round', gradeResponse.verdict, gradeResponse.feedback, 'Mastery check');
   }
 });
