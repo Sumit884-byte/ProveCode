@@ -2,7 +2,10 @@ import { defineConfig, type ProxyOptions } from 'vite';
 
 // LeetCode has no public API and its GraphQL endpoint does not allow
 // cross-origin browser requests, so the dev/preview server proxies it.
-const leetcodeProxy: Record<string, ProxyOptions> = {
+// /api/run forwards to the local Piston code runner (npm run backend).
+const PISTON_URL = process.env.PISTON_URL ?? 'http://127.0.0.1:2000';
+
+const apiProxy: Record<string, ProxyOptions> = {
   '/api/leetcode': {
     target: 'https://leetcode.com',
     changeOrigin: true,
@@ -11,10 +14,20 @@ const leetcodeProxy: Record<string, ProxyOptions> = {
       Referer: 'https://leetcode.com/problemset/',
       Origin: 'https://leetcode.com'
     }
+  },
+  '/api/run': {
+    target: PISTON_URL,
+    changeOrigin: true,
+    rewrite: () => '/api/v2/execute'
+  },
+  '/api/runtimes': {
+    target: PISTON_URL,
+    changeOrigin: true,
+    rewrite: () => '/api/v2/runtimes'
   }
 };
 
 export default defineConfig({
-  server: { proxy: leetcodeProxy },
-  preview: { proxy: leetcodeProxy }
+  server: { proxy: apiProxy },
+  preview: { proxy: apiProxy }
 });

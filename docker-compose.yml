@@ -1,0 +1,17 @@
+# Code execution backend: Piston (https://github.com/engineer-man/piston)
+# Runs submitted code in isolated sandboxes. Start with: npm run backend
+services:
+  piston:
+    image: ghcr.io/engineer-man/piston
+    container_name: provecode-piston
+    restart: unless-stopped
+    # Piston needs privileged mode to create its per-run isolate sandboxes
+    # (inside Docker's Linux VM). Only bind it to localhost.
+    privileged: true
+    ports:
+      - "127.0.0.1:2000:2000"
+    volumes:
+      - ./backend/piston-packages:/piston/packages
+    tmpfs:
+      - /piston/jobs:exec,uid=1000,gid=1000,mode=711
+      - /tmp:exec

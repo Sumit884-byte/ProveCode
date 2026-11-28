@@ -8,7 +8,9 @@
     "dev": "tsc --watch",
     "start": "vite --host 127.0.0.1 --port 5173 --open",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "backend": "docker compose up -d && node scripts/setup-piston.mjs",
+    "backend:stop": "docker compose down"
   },
   "devDependencies": {
     "typescript": "^5.9.3",
