@@ -59,7 +59,7 @@ import {
 } from "./person1";
 
 // Person 2 imports
-import { BugInjectionEngine, MutationVerifier } from "./person2";
+import { BugInjectionEngine, MutationVerifier, createRunTestsVerifier } from "./person2";
 
 // Person 3 imports
 import {
@@ -537,9 +537,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
     telemetry.recordAcceptance();
 
-    // Inject a bug into the learner's own code with Person 2's engine. With
-    // the runner available, each candidate is really run and only used if it
-    // breaks a test; if none does, it's a Boss Round.
+    // Inject a bug into the learner's own code with Person 2's engine. Each
+    // candidate is really run and only used if it breaks a test. Without the
+    // runner (or with verify_mutations off) no bug can be proven, so the
+    // engine asks for the fallback: a Boss Round.
     const bugRequest: GenerateBugRequest = {
       sessionId,
       problemId: problem.id,
@@ -549,18 +550,8 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     const verifier: MutationVerifier | undefined = isEnabled('code_runner') && isEnabled('verify_mutations')
-      ? async mutatedCode => {
-          const mutant = await runTests(bugRequest.language, mutatedCode, target.meta, target.caseArgs, target.testCases,
-            { allowedLanguages: getList('runnable_languages') });
-          const breaksATest = mutant.verdict === 'Wrong Answer' || mutant.verdict === 'Runtime Error' || mutant.verdict === 'Time Limit Exceeded';
-          const failed = mutant.cases.find(c => c.passed === false);
-          return {
-            allPassed: !breaksATest,
-            failingTestCase: breaksATest
-              ? { input: failed?.input ?? '', expectedOutput: failed?.expected ?? '', actualOutput: failed?.output ?? mutant.verdict }
-              : null
-          };
-        }
+      ? createRunTestsVerifier(candidateCode => runTests(bugRequest.language, candidateCode, target.meta, target.caseArgs,
+          target.testCases, { allowedLanguages: getList('runnable_languages') }))
       : undefined;
 
     let bugResponse: GenerateBugResponse;
