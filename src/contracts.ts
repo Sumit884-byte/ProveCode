@@ -13,7 +13,8 @@ export type BugRuleType =
 
 export type ChallengeVerdict = "PROVEN" | "NOT_YET";
 
-export type InferenceRuntime = "ON_DEVICE_NANO" | "CLOUD_GEMINI";
+export type InferenceRuntime = "ON_DEVICE_NANO" | "CLOUD_GEMINI"
+  | "LOCAL_CHECKS"; // no AI: running code and fixed rules, in this browser and the code runner
 
 // ============================================================================
 // 2. PERSON 1 -> PERSON 2 (Request to Plant a Bug)
@@ -70,6 +71,10 @@ export interface GradeBugHuntRequest {
   userSelectedLine: number;
   userExplanation: string;
   timeRemainingSec: number; // 0 if timed out
+  /** Whether the code passes the tests with the learner's fix; null if it wasn't run */
+  fixPassesTests: boolean | null;
+  /** The learner's replacement for the line they picked */
+  userFix: string;
 }
 
 export interface GradeBugHuntResponse {
@@ -80,6 +85,15 @@ export interface GradeBugHuntResponse {
   /** Proves hybrid execution in UI/logs */
   executedOn: InferenceRuntime;
   latencyMs: number;
+  /** Null if no model reviewed it (AI off or unavailable, or the fix was wrong) */
+  review: ExplanationReview | null;
+}
+
+/** An AI model's opinion of a Bug Hunt explanation */
+export interface ExplanationReview {
+  rating: "correct" | "partly" | "incorrect";
+  feedback: string;
+  reviewedOn: "ON_DEVICE_NANO" | "CLOUD_GEMINI";
 }
 
 // ============================================================================
@@ -91,7 +105,17 @@ export interface AdaptiveHintRequest {
   problemDescription: string;
   language: SupportedLanguage;
   currentCode: string;
-  hintLevel: 1 | 2 | 3; // Escalating specificity
+  hintLevel: number; // 1 = first hint, then more specific
+  title?: string;
+  previousHints?: string[]; // already shown for this situation
+  starterCode?: string;
+  topics?: string[];
+  problemHints?: string[]; // HTML, from the problem itself
+  /** The last run, only if the code hasn't changed since */
+  lastRun?: { verdict: string; message: string | null; input?: string; expected?: string; output?: string };
+  bugHunt?: { rule: BugRuleType; input: string; expected: string; actual: string };
+  /** True during a Boss Round */
+  predicting?: boolean;
 }
 
 export interface AdaptiveHintResponse {
@@ -106,13 +130,16 @@ export interface BossRoundRequest {
   problemDescription: string;
   language: SupportedLanguage;
   acceptedCode: string;
+  /** An input, and what the learner's code really returns for it */
+  prediction: { input: string; output: string };
 }
 
 export interface BossRoundChallenge {
   challengeId: string;
   question: string; // e.g., Edge-case input trap or complexity trade-off on their exact variables
-  expectedConcept: string; // Hidden rubric passed back during grading
-  executedOn: "CLOUD_GEMINI";
+  input: string;
+  expectedConcept: string; // The right answer, passed back during grading
+  executedOn: InferenceRuntime;
 }
 
 export interface GradeBossRoundRequest {
@@ -126,7 +153,7 @@ export interface GradeBossRoundRequest {
 export interface GradeBossRoundResponse {
   verdict: ChallengeVerdict;
   feedback: string;
-  executedOn: "CLOUD_GEMINI";
+  executedOn: InferenceRuntime;
   latencyMs: number;
 }
 

@@ -2,11 +2,11 @@
 // Problem List drawer: search, difficulty filter, infinite scroll
 // ============================================================================
 
-import { Difficulty, ProblemSummary, fetchProblemList } from "./api";
+import { Difficulty, ProblemSummary, fetchProblemList } from "../leetcode/api";
 
 const PAGE_SIZE = 50;
 
-export interface ProblemBrowserOptions {
+export interface ProblemDrawerOptions {
   /** Called when a LeetCode problem is picked. `index` is its position in the current filtered list. */
   onSelect: (problem: ProblemSummary, index: number) => void;
   /** Called when the built-in demo problem is picked. */
@@ -14,7 +14,7 @@ export interface ProblemBrowserOptions {
   demoTitle: string;
 }
 
-export class ProblemBrowser {
+export class ProblemDrawer {
   private root: HTMLElement;
   private listEl: HTMLElement;
   private countEl: HTMLElement;
@@ -29,7 +29,7 @@ export class ProblemBrowser {
   private requestToken = 0;
   private activeSlug: string | null = null;
 
-  constructor(private options: ProblemBrowserOptions) {
+  constructor(private options: ProblemDrawerOptions) {
     this.root = document.createElement('div');
     this.root.className = 'pl-root';
     this.root.hidden = true;

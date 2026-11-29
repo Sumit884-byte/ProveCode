@@ -1,0 +1,114 @@
+# ProveCode
+
+A coding-practice platform that checks you understand the code you submit. Solve a problem, and once your solution passes, ProveCode injects a small bug into **your own code**. You then have a limited time (the Bug Hunt) to find it, fix it and explain it. If no fair bug can be injected, you get a Boss Round instead: predict what your own code returns for a new input.
+
+Problems come from LeetCode's public problem set. Your code runs in a sandbox on a local [Piston](https://github.com/engineer-man/piston) server.
+
+## Quick start
+
+```bash
+npm install
+npm run backend   # needs Docker running: starts Piston and installs language runtimes
+npm start         # http://127.0.0.1:5173
+```
+
+Without the backend, the app still works, but Run reports that the code runner is unavailable.
+
+| Script | What it does |
+|---|---|
+| `npm start` | Dev server. It also proxies `/api/leetcode` to LeetCode and `/api/run` to Piston. |
+| `npm run build` | Typecheck, then a production build into `dist/`. |
+| `npm run preview` | Serve `dist/` (with the same proxies). |
+| `npm run typecheck` / `npm run dev` | Typecheck once / in watch mode. |
+| `npm run backend` / `backend:stop` | Start or stop the Piston code runner (Docker). |
+| `npm run flags:seed` | Create the feature flags in a Flagsmith project (see below). |
+
+## Project structure
+
+```
+index.html              Page markup: workspace and catalog containers, demo problem template
+src/
+  main.ts               App state, routing (catalog <-> workspace) and the Run / Submit / Hint flows
+  contracts.ts          Shared types between the three developer tracks
+
+  person1/              Track 1: editor telemetry, Bug Hunt session (timer), Firestore stub
+  person2/              Track 2: bug-injection engine (rule-based code mutations)
+  person3/              Track 3: hints, Bug Hunt and Boss Round grading
+  firebase/             Firebase app, App Check and AI Logic setup, loaded on first use
+  ai/                   Hybrid AI: on-device/cloud routing, hints and explanation reviews
+  challenges/           Boss Round inputs and answers, and the rules behind hints
+  mocks/                Day-1 mock responses used by the demo problem
+
+  catalog/              Home page: problem catalog, daily-problem calendar, progress ring
+  workspace/            Problem page: editor, language picker, resizable panels, drawer, feedback
+  runner/               Running code: test harness, Piston client, TypeScript compile, results view
+  leetcode/             LeetCode client: problem list, details, counts, daily problem
+  learner/              Anonymous learner id and local data: progress, drafts, submissions
+  flags/                Feature flags: Flagsmith client and flag definitions (flags.json)
+  ui/                   Shared UI helpers: popover menu, DOM helpers
+  styles/               Workspace CSS, imported in cascade order through styles/app.css
+
+scripts/                setup-piston.mjs (install runtimes), seed-flagsmith.mjs (create flags)
+docker-compose.yml      Piston code runner
+```
+
+## How the main pieces fit
+
+- **Routing.** Without a `?problem=` parameter you get the catalog. `?problem=demo` opens the built-in demo problem, and `?problem=<slug>` opens a LeetCode problem. Back and forward work between them.
+- **Run.** In `runner/`, your code is wrapped in a driver for its language. The driver reads the test cases on stdin and converts `ListNode`/`TreeNode` arguments. It supports functions that change their input in place and "design a class" problems. Piston runs the program, and the results are compared with the expected outputs (JSON-aware, 1e-5 tolerance for floating-point numbers). TypeScript is type-checked and compiled in the browser by Monaco's TypeScript worker, then run on Node. Supported languages: JavaScript, TypeScript and Python. Java and C++ aren't supported yet.
+- **Submit.** It runs the example tests first; code that can't be tested isn't submitted. If they pass, person2's engine injects bugs into your code and really runs each one until it finds one that breaks a test. Then the Bug Hunt starts, with the editor locked; your own code comes back when it ends. If no fair bug is found, you get the Boss Round instead.
+- **Bug Hunt and Boss Round.** A Bug Hunt is proven by picking the broken line and giving a fix that passes the example tests. You also have to explain the bug. With AI set up, the explanation is reviewed (see below); without it, the result is based on your fix. A Boss Round's answer comes from running your own code on a changed example, without AI.
+- **Hints** come from AI when it's available. Otherwise, and always during challenges, they come from fixed rules based on your last run, your code, the problem's own hints or the current challenge.
+- **Checking answers.** The order is ignored where the problem allows it, and alternatives listed in the examples are accepted. If a problem has several right answers and yours isn't one of those shown, the result is "Finished" (can't be checked), not "Wrong Answer". These rules are read from the description (`leetcode/answerRules.ts`), so unusual wording can be missed.
+- **Phones and tablets** show one view at a time: Problem, Code or Tests. `?tab=hints` and `?tab=submissions` link straight to those tabs.
+- **Custom testcases.** You can add up to five per problem. They're checked against the problem's signature before Run uses them. Submit only uses the examples.
+- **Catalog filters** are kept in the URL, so a filtered view can be shared and Back restores it.
+- **Saved data.** Progress, code drafts (per problem and language), custom testcases, submission history and panel sizes are stored in `localStorage` for now (there are no accounts yet).
+
+## Hybrid AI (Firebase AI Logic)
+
+All AI goes through [Firebase AI Logic](https://firebase.google.com/docs/ai-logic), using Gemini Nano on the device (desktop Chrome) and Gemini in the cloud. Without a Firebase config, the app works without AI.
+
+| Feature | First choice | Then | If neither works |
+|---|---|---|---|
+| Hints while solving | On device | Cloud | Built-in hints |
+| Reviewing a Bug Hunt explanation | Cloud | On device | Not reviewed; the result is based on the fix |
+
+- **Tests come first.** Your fix has to pass the tests, or restore the original line, before AI reviews your explanation. Only the cloud model rating it "incorrect" can withhold Proven. The on-device model only gives feedback, because small models are less reliable at judging partly right answers.
+- **Fallbacks.** The SDK's `PREFER_*` modes choose by availability. The app also tries the other model if one fails partway or gives an unusable answer (`src/ai/hybrid.ts`).
+- **Privacy.** In the Hints tab, learners choose Automatic, On this device only, or Off. In Automatic, code and explanations may be sent to Google's Gemini. Problem descriptions are never sent, only the title and topics. Every AI hint and review says where it ran, as reported by the SDK.
+
+### Setup
+
+1. Create a project in the [Firebase console](https://console.firebase.google.com/) and add a **Web app** to it. Put its config values in `.env.local` (see `.env.example`).
+2. Open **AI Logic**, click **Get started** and choose the **Gemini Developer API**.
+3. Restart `npm start`. Make a code change in a problem and click **Hint** (with AI help on Automatic). If no on-device model is ready, the browser console shows an App Check debug token. Register it under **App Check > Apps > Manage debug tokens**. **Keep it secret.** Firebase enforces App Check for AI Logic, so cloud requests fail without it. To see the token when the on-device model is ready, submit a Bug Hunt answer with the right line and a working fix.
+4. For builds, register the web app in App Check with **reCAPTCHA Enterprise**, and set `VITE_FIREBASE_RECAPTCHA_SITE_KEY`. Allow your site's domain for that key, but not `localhost`. Builds fail if they would include the debug token.
+5. For on-device AI, use a recent desktop version of Chrome (Firebase's docs say 139 or later) on a computer that supports Gemini Nano. Then use the download link in the Hints tab. If the model isn't available, check the [current Chrome requirements](https://firebase.google.com/docs/ai-logic/hybrid/web/get-started).
+
+## Feature flags (Flagsmith)
+
+All flags and their defaults are defined in [`src/flags/flags.json`](src/flags/flags.json). Without a Flagsmith key, the app uses those defaults and never contacts Flagsmith.
+
+| Flag | Purpose |
+|---|---|
+| `code_runner` | Kill switch for the code runner (hides Run; Submit skips tests) |
+| `verify_mutations` | Run injected bugs to check they really break a test |
+| `runnable_languages` | Which languages may run (e.g. roll a language out or pull it back) |
+| `bug_hunt_seconds` | Bug Hunt time limit (15–600 s) |
+| `leetcode_catalog` | Kill switch for the LeetCode library (demo problem only) |
+| `hybrid_ai` | Kill switch for AI; its value is the cloud Gemini model |
+| `show_demo_button` | Show the Demo challenge button in the catalog sidebar (desktop) |
+
+Flags are evaluated per learner: Flagsmith receives an anonymous id plus the traits `proven_count`, `attempted_count` and `preferred_language`, so you can use segments and percentage rollouts.
+
+To connect Flagsmith (Cloud or self-hosted):
+
+1. Copy `.env.example` to `.env.local`.
+2. Set `VITE_FLAGSMITH_ENVIRONMENT_KEY`. Add `VITE_FLAGSMITH_API_URL` only if you self-host.
+3. Run `npm run flags:seed`, with `FLAGSMITH_ADMIN_API_KEY` and `FLAGSMITH_PROJECT_ID` set, to create the flags.
+
+## Notes
+
+- **LeetCode access.** LeetCode has no official API. The dev server proxies its GraphQL endpoint, so a production deployment needs a server-side proxy. LeetCode can change or rate-limit that endpoint at any time; `leetcode_catalog` is the kill switch if that happens.
+- **Piston's privileges.** Piston runs in privileged mode so it can create its per-run sandboxes, and it listens only on localhost.

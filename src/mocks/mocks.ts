@@ -45,7 +45,8 @@ export const mockGradeBugHuntResponse: GradeBugHuntResponse = {
   lineMatched: true,
   feedback: "Correct! The loop condition `i <= arr.length` causes an off-by-one error at index arr.length, which is undefined. The loop should use `i < arr.length`.",
   executedOn: "ON_DEVICE_NANO",
-  latencyMs: 85
+  latencyMs: 85,
+  review: null
 };
 
 // Mock AdaptiveHintResponse
@@ -58,6 +59,7 @@ export const mockAdaptiveHintResponse: AdaptiveHintResponse = {
 // Mock BossRoundChallenge
 export const mockBossRoundChallenge: BossRoundChallenge = {
   challengeId: "boss-001",
+  input: "[]",
   question: "What happens if you pass an empty array [] to your findMax function? How should it behave?",
   expectedConcept: "Edge case handling - should return a default value or throw an appropriate error",
   executedOn: "CLOUD_GEMINI"

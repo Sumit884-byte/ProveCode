@@ -57,7 +57,10 @@ export async function initFlags(identity: string, traits: Traits): Promise<void>
     onError: err => console.warn('Flagsmith unavailable, using cached/default flags:', err.message)
   }).catch(() => { /* reported by onError */ });
   await Promise.race([init, new Promise(resolve => setTimeout(resolve, INIT_TIMEOUT_MS))]);
-  flagsmith.startListening(POLL_INTERVAL_MS);
+  // Not startListening(): its timer leaves failed requests unhandled
+  setInterval(() => {
+    flagsmith.getFlags().catch(() => { /* reported by onError; keep current flags */ });
+  }, POLL_INTERVAL_MS);
 }
 
 /** Whether a Flagsmith environment is configured (otherwise defaults only). */
@@ -77,6 +80,12 @@ export function getNumber(name: FlagName, min: number, max: number): number {
   const raw = connected ? flagsmith.getValue(name, { fallback }) : fallback;
   const n = Number(raw);
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
+}
+
+/** Text remote config; the default if empty. */
+export function getText(name: FlagName): string {
+  const fallback = String(FLAGS[name].value ?? '');
+  return (connected && String(flagsmith.getValue(name, { fallback }) ?? '').trim()) || fallback;
 }
 
 /** Comma-separated remote config as a list; the default if off or empty. */

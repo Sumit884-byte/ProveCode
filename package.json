@@ -5,7 +5,7 @@
   "main": "dist/main.js",
   "scripts": {
     "build": "tsc --noEmit && vite build",
-    "dev": "tsc --watch",
+    "dev": "tsc --noEmit --watch",
     "start": "vite --host 127.0.0.1 --port 5173 --open",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
@@ -19,7 +19,9 @@
   },
   "dependencies": {
     "dompurify": "^3.5.0",
+    "firebase": "^13.4.0",
     "flagsmith": "^10.0.0",
     "monaco-editor": "^0.58.0"
-  }
+  },
+  "type": "module"
 }

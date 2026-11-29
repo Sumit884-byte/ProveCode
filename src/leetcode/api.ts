@@ -5,6 +5,7 @@
 // ============================================================================
 
 import { SupportedLanguage, TestCase } from "../contracts";
+import { AnswerRules, answerRules } from "./answerRules";
 
 const ENDPOINT = "/api/leetcode";
 
@@ -26,7 +27,13 @@ export interface ProblemMeta {
   params?: { name: string; type: string }[];
   return?: { type: string };
   /** For in-place functions: the answer is this parameter after the call. */
-  output?: { paramindex: number };
+  output?: {
+    paramindex: number;
+    /** "ret": only the first k items count, where k is the returned number */
+    size?: string;
+  };
+  /** How to compare answers (strictly if missing) */
+  rules?: AnswerRules;
   /** Design problems ("implement the LRUCache class") */
   classname?: string;
   /** Constructor parameters (LeetCode's metaData calls this "constructor"). */
@@ -176,7 +183,7 @@ async function loadProblem(slug: string): Promise<ProblemDetail> {
     ...toSummary(q),
     contentHtml: q.content ?? null,
     hints: q.hints ?? [],
-    ...parseTestCases(q.exampleTestcases ?? "", q.metaData, q.content ?? ""),
+    ...parseTestCases(q.titleSlug, q.exampleTestcases ?? "", q.metaData, q.content ?? ""),
     snippets,
     url: `https://leetcode.com/problems/${q.titleSlug}/`
   };
@@ -188,7 +195,7 @@ async function loadProblem(slug: string): Promise<ProblemDetail> {
  * HTML, so outputs are matched up from the "Output:" lines in the content.
  */
 function parseTestCases(
-  exampleTestcases: string, metaDataJson: string | null, contentHtml: string
+  slug: string, exampleTestcases: string, metaDataJson: string | null, contentHtml: string
 ): { testCases: TestCase[]; caseArgs: string[][]; meta: ProblemMeta | null } {
   let meta: ProblemMeta | null = null;
   try {
@@ -207,7 +214,9 @@ function parseTestCases(
   // Design problems take two lines per case: method names, then arguments.
   const paramNames = meta?.classname ? ["operations", "arguments"] : (meta?.params ?? []).map(p => p.name);
   const perCase = Math.max(paramNames.length, 1);
-  const outputs = extractOutputs(contentHtml);
+  const text = new DOMParser().parseFromString(contentHtml, "text/html").body.textContent ?? "";
+  const outputs = extractOutputs(text);
+  if (meta) meta.rules = answerRules(slug, text, meta.return?.type);
 
   const testCases: TestCase[] = [];
   const caseArgs: string[][] = [];
@@ -216,15 +225,20 @@ function parseTestCases(
     const input = paramNames.length
       ? values.map((v, j) => `${paramNames[j]} = ${v}`).join("\n")
       : values.join("\n");
-    testCases.push({ id: `tc-${testCases.length + 1}`, input, expectedOutput: outputs[testCases.length] ?? "" });
+    testCases.push({ id: `tc-${testCases.length + 1}`, input, expectedOutput: expectedAnswer(outputs[testCases.length] ?? "", meta) });
     caseArgs.push(values);
   }
   return { testCases, caseArgs, meta };
 }
 
-function extractOutputs(contentHtml: string): string[] {
-  const doc = new DOMParser().parseFromString(contentHtml, "text/html");
-  const text = doc.body.textContent ?? "";
+/** "2, nums = [2,2,_,_]" (return k, change nums in place) means the first k items: [2,2]. */
+function expectedAnswer(output: string, meta: ProblemMeta | null): string {
+  if (meta?.output?.size !== "ret") return output;
+  const inPlace = /^(\d+),\s*\w+\s*=\s*\[(.*)\]$/.exec(output);
+  return inPlace ? `[${inPlace[2].split(",").slice(0, Number(inPlace[1])).join(",")}]` : output;
+}
+
+function extractOutputs(text: string): string[] {
   return Array.from(text.matchAll(/Output:?\s*([^\n]+)/g), m => m[1].trim());
 }
 

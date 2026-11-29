@@ -4,359 +4,6 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>ProveCode</title>
-  <style>
-    :root {
-      --bg: #1a1a1a;
-      --panel: #262626;
-      --panel-2: #303030;
-      --border: #3a3a3a;
-      --text: #eff1f6;
-      --muted: #a3a3a3;
-      --faint: #737373;
-      --green: #2cbb5d;
-      --yellow: #ffb800;
-      --red: #ef4743;
-      --blue: #0a84ff;
-      --easy: #1cbaba;
-      --medium: #ffb700;
-      --hard: #f63737;
-      --chip: rgba(255, 255, 255, 0.1);
-      --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-      --mono: Menlo, Monaco, Consolas, "Courier New", monospace;
-    }
-    * { box-sizing: border-box; }
-    [hidden] { display: none !important; }
-    html, body { height: 100%; }
-    body {
-      margin: 0; background: var(--bg); color: var(--text);
-      font: 14px/1.6 var(--font); display: flex; flex-direction: column; overflow: hidden;
-    }
-    button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; -webkit-tap-highlight-color: transparent; }
-    select {
-      font: inherit; color: var(--text); background: transparent; border: 0;
-      padding: 2px 4px; border-radius: 4px; cursor: pointer;
-    }
-    select:hover { background: var(--chip); }
-    select option { background: var(--panel); }
-    code, .mono { font-family: var(--mono); font-size: 12.5px; }
-    .icon { width: 16px; height: 16px; flex: none; }
-
-    /* ---------- Top bar ---------- */
-    .topbar {
-      height: 48px; flex: none; display: grid; grid-template-columns: 1fr auto 1fr;
-      align-items: center; padding: 0 12px;
-    }
-    .topbar-left, .topbar-right { display: flex; align-items: center; gap: 6px; }
-    .topbar-right { justify-content: flex-end; }
-    .brand { display: flex; align-items: center; gap: 8px; font-weight: 600; margin-right: 10px; color: var(--text); text-decoration: none; }
-    .brand-mark {
-      width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center;
-      background: linear-gradient(135deg, #2cbb5d, #0a84ff); color: #fff;
-    }
-    .nav-btn {
-      display: flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 6px; color: var(--muted);
-    }
-    .nav-btn:hover { background: var(--chip); color: var(--text); }
-    .divider { width: 1px; height: 16px; background: var(--border); margin: 0 4px; }
-
-    .actions { display: flex; align-items: center; gap: 2px; }
-    .action {
-      display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 14px;
-      background: var(--panel-2); font-weight: 500;
-    }
-    .action:hover { background: #3c3c3c; }
-    .action:first-child { border-radius: 6px 0 0 6px; }
-    .action:last-child { border-radius: 0 6px 6px 0; }
-    .action.submit { color: var(--green); }
-    .action.run { color: var(--text); }
-    .action:disabled { opacity: .55; cursor: progress; }
-    .action.busy .icon { animation: pulse 1s ease-in-out infinite; }
-    @keyframes pulse { 50% { opacity: .3; } }
-    .action.hint { color: var(--yellow); }
-    .avatar {
-      width: 28px; height: 28px; border-radius: 50%; background: var(--panel-2);
-      display: grid; place-items: center; font-size: 12px; color: var(--muted); margin-left: 6px;
-    }
-
-    /* Bug Hunt timer (element created by BugHuntSession) */
-    .bug-hunt-timer {
-      top: 9px !important; right: 120px !important; padding: 4px 12px !important;
-      background: #3b1d1c !important; color: var(--red) !important;
-      box-shadow: 0 4px 16px rgba(0,0,0,0.4);
-      border: 1px solid rgba(239, 71, 67, 0.4); border-radius: 6px !important;
-      font: 600 13px/20px var(--mono) !important;
-    }
-    .bug-hunt-timer::before { content: "Bug Hunt · "; font-family: var(--font); font-weight: 500; }
-
-    /* ---------- Workspace ---------- */
-    .workspace { flex: 1; min-height: 0; display: flex; gap: 8px; padding: 0 8px 8px; }
-    .col-left { flex: 1 1 50%; min-width: 0; display: flex; }
-    .col-right { flex: 1 1 50%; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
-    .panel {
-      background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
-      display: flex; flex-direction: column; min-height: 0; overflow: hidden; width: 100%;
-    }
-    .panel-head {
-      height: 36px; flex: none; display: flex; align-items: center; gap: 2px;
-      padding: 0 6px; background: var(--panel-2); border-bottom: 1px solid var(--border);
-    }
-    .tab {
-      display: flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: 5px;
-      color: var(--muted); font-weight: 500;
-    }
-    .tab:hover { background: var(--chip); color: var(--text); }
-    .tab.active { color: var(--text); }
-    .tab + .tab::before {
-      content: ""; width: 1px; height: 14px; background: var(--border); margin: 0 6px 0 -8px;
-    }
-    .tab-icon-blue { color: var(--blue); }
-    .tab-icon-green { color: var(--green); }
-
-    /* Description */
-    .panel-body { flex: 1; overflow: auto; padding: 16px 20px 24px; }
-    .tab-page[hidden] { display: none; }
-    h1.problem-title { font-size: 24px; line-height: 32px; margin: 0 0 12px; font-weight: 600; }
-    .tags { display: flex; gap: 8px; margin-bottom: 18px; flex-wrap: wrap; }
-    .tag {
-      display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px;
-      border-radius: 999px; background: var(--chip); font-size: 12px; color: var(--text);
-    }
-    .tag.diff-Easy { color: var(--easy); }
-    .tag.diff-Medium { color: var(--medium); }
-    .tag.diff-Hard { color: var(--hard); }
-    .desc p { margin: 0 0 14px; }
-    .desc code, .example code, .tc-value {
-      background: var(--chip); border: 1px solid rgba(255,255,255,0.08);
-      border-radius: 5px; padding: 1px 4px;
-    }
-    .example-title { font-weight: 600; margin: 22px 0 8px; }
-    div.example {
-      border-left: 2px solid var(--border); padding: 2px 0 2px 14px; color: var(--muted);
-      font-family: var(--mono); font-size: 13px; white-space: pre-wrap;
-    }
-    div.example b { color: var(--text); font-family: var(--font); font-weight: 600; }
-
-    /* Problem content from LeetCode (sanitized HTML) */
-    .tags-inline { display: contents; }
-    .source-link { color: var(--muted); text-decoration: none; }
-    .source-link:hover { color: var(--text); }
-    .desc { overflow-wrap: anywhere; }
-    .desc img { max-width: 100%; height: auto; border-radius: 6px; background: #fff; }
-    .desc pre {
-      border-left: 2px solid var(--border); padding: 2px 0 2px 14px; margin: 8px 0 16px;
-      color: var(--muted); font: 13px/1.6 var(--mono); white-space: pre-wrap;
-    }
-    .desc pre strong { color: var(--text); font-family: var(--font); }
-    .desc pre code, .desc .example-io { background: none; border: 0; padding: 0; }
-    .desc strong.example { display: block; margin-top: 22px; }
-    .desc .example-block {
-      border-left: 2px solid var(--border); padding: 2px 0 2px 14px; margin: 8px 0 16px; color: var(--muted);
-    }
-    .desc .example-block p { margin: 0 0 6px; }
-    .desc .example-block strong { color: var(--text); }
-    .desc .example-io { font: 13px var(--mono); }
-    .desc ul, .desc ol { padding-left: 22px; }
-    .desc li { margin-bottom: 6px; }
-    .desc a { color: var(--blue); }
-    .locked {
-      border: 1px solid var(--border); border-radius: 8px; padding: 24px; text-align: center; color: var(--muted);
-    }
-    .loading-line {
-      height: 14px; border-radius: 4px; margin: 12px 0; background: linear-gradient(90deg, #2f2f2f, #3a3a3a, #2f2f2f);
-      background-size: 200% 100%; animation: shimmer 1.2s infinite;
-    }
-    @keyframes shimmer { to { background-position: -200% 0; } }
-    .error-box { border: 1px solid rgba(239,71,67,.4); color: var(--text); border-radius: 8px; padding: 14px 16px; }
-    .link-btn { color: var(--blue); padding: 0; }
-    .link-btn:hover { text-decoration: underline; }
-
-    .section-label { color: var(--faint); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; margin: 16px 0 8px; }
-    details.hint-item summary { cursor: pointer; font-weight: 500; list-style: none; display: flex; justify-content: space-between; }
-    details.hint-item summary::after { content: "+"; color: var(--faint); }
-    details.hint-item[open] summary::after { content: "−"; }
-    details.hint-item[open] summary { margin-bottom: 8px; }
-
-    /* Problem List button + drawer */
-    .problem-btn { color: var(--text); font-weight: 500; max-width: 340px; }
-    .problem-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .pl-root[hidden] { display: none; }
-    .pl-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 1500; }
-    .pl-drawer {
-      position: fixed; top: 0; left: 0; bottom: 0; width: min(560px, 92vw); z-index: 1600;
-      background: var(--panel); border-right: 1px solid var(--border); display: flex; flex-direction: column;
-      box-shadow: 8px 0 32px rgba(0,0,0,.4); animation: slideIn .18s ease-out;
-    }
-    @keyframes slideIn { from { transform: translateX(-24px); opacity: 0; } }
-    .pl-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px 6px; font-size: 16px; }
-    .pl-controls { display: flex; gap: 8px; padding: 8px 16px; }
-    .pl-search {
-      flex: 1; display: flex; align-items: center; gap: 8px; padding: 0 10px; height: 34px;
-      background: var(--panel-2); border-radius: 8px; color: var(--faint);
-    }
-    .pl-search input { flex: 1; background: none; border: 0; outline: none; color: var(--text); font: inherit; }
-    .pl-difficulty { background: var(--panel-2); border-radius: 8px; padding: 0 10px; height: 34px; }
-    .pl-count { color: var(--faint); font-size: 12px; padding: 2px 16px 8px; }
-    .pl-list { flex: 1; overflow-y: auto; padding: 0 8px; }
-    .pl-row {
-      width: 100%; display: grid; grid-template-columns: 1fr 64px 52px 20px; gap: 10px; align-items: center;
-      text-align: left; padding: 9px 10px; border-radius: 8px;
-    }
-    .pl-row:nth-child(odd) { background: rgba(255,255,255,0.03); }
-    .pl-row:hover { background: rgba(255,255,255,0.08); }
-    .pl-row.active { background: rgba(10,132,255,0.15); }
-    .pl-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .pl-ac { color: var(--faint); font-size: 13px; text-align: right; }
-    .pl-diff { font-size: 13px; }
-    .pl-diff.diff-Easy { color: var(--easy); }
-    .pl-diff.diff-Medium { color: var(--medium); }
-    .pl-diff.diff-Hard { color: var(--hard); }
-    .pl-lock { color: var(--yellow); display: grid; place-items: center; }
-    .pl-status { padding: 12px 16px 16px; color: var(--faint); font-size: 13px; min-height: 40px; }
-    .constraints { padding-left: 20px; margin: 0; }
-    .constraints li { margin-bottom: 6px; }
-    .empty { color: var(--faint); }
-    .hint-item {
-      background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px;
-      padding: 12px 14px; margin-bottom: 10px;
-    }
-    .hint-item .hint-meta { color: var(--faint); font-size: 12px; margin-bottom: 4px; }
-
-    /* Code panel */
-    .code-panel { flex: 1 1 65%; }
-    .code-toolbar {
-      height: 34px; flex: none; display: flex; align-items: center; gap: 8px;
-      padding: 0 8px; border-bottom: 1px solid var(--border); color: var(--muted);
-    }
-    .code-toolbar .spacer { flex: 1; }
-    .icon-btn { padding: 4px; border-radius: 5px; color: var(--muted); display: grid; place-items: center; }
-    .icon-btn:hover { background: var(--chip); color: var(--text); }
-    .lang-btn {
-      display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 6px 0 8px;
-      border-radius: 5px; color: var(--muted); font-size: 14px;
-    }
-    .lang-btn:hover, .lang-btn[aria-expanded="true"] { background: var(--chip); color: var(--text); }
-    .lang-btn .icon { width: 14px; height: 14px; }
-    #editor { flex: 1; min-height: 0; }
-    .code-status {
-      height: 28px; flex: none; display: flex; align-items: center; justify-content: space-between;
-      padding: 0 12px; font-size: 12px; color: var(--faint);
-    }
-
-    /* Console panel */
-    .console-panel { flex: 0 0 35%; }
-    .case-chips { display: flex; gap: 8px; margin-bottom: 14px; }
-    .case-chip { padding: 4px 12px; border-radius: 6px; color: var(--muted); }
-    .case-chip:hover { background: var(--chip); }
-    .case-chip.active { background: var(--chip); color: var(--text); }
-    .tc-label { color: var(--muted); font-size: 12px; margin: 10px 0 6px; }
-    .tc-value { display: block; padding: 8px 12px; border-radius: 8px; }
-    .result-verdict { font-size: 20px; font-weight: 600; margin: 0 0 4px; }
-    .result-verdict.PROVEN { color: var(--green); }
-    .result-verdict.NOT_YET { color: var(--red); }
-    .result-meta { color: var(--faint); font-size: 12px; margin-bottom: 12px; }
-    .result-feedback {
-      background: var(--panel-2); border-radius: 8px; padding: 12px 14px; white-space: pre-wrap;
-    }
-
-    /* Run results */
-    .run-head { display: flex; align-items: baseline; gap: 14px; margin-bottom: 14px; }
-    .run-verdict { font-size: 20px; font-weight: 600; }
-    .run-verdict.ok { color: var(--green); }
-    .run-verdict.bad { color: var(--red); }
-    .run-verdict.info { color: var(--muted); }
-    .run-runtime { color: var(--faint); font-size: 13px; }
-    .run-error, .run-info {
-      margin: 0 0 14px; padding: 12px 14px; border-radius: 8px; white-space: pre-wrap; overflow-x: auto;
-      font: 13px/1.55 var(--mono);
-    }
-    .run-error { background: rgba(239,71,67,0.1); color: #ff8a87; }
-    .run-info { background: var(--panel-2); color: var(--muted); font-family: var(--font); font-size: 14px; }
-    .case-chip { display: inline-flex; align-items: center; gap: 6px; }
-    .case-dot { width: 6px; height: 6px; border-radius: 50%; }
-    .case-dot.pass { background: var(--green); }
-    .case-dot.fail { background: var(--red); }
-    .case-dot.unknown { background: var(--faint); }
-    .run-arg { margin-bottom: 8px; }
-    .run-arg-name { color: var(--faint); font: 12px var(--font); margin-bottom: 4px; }
-    .run-arg code { background: none; border: 0; padding: 0; }
-    .run-stdout { margin: 0; white-space: pre-wrap; font: 12.5px var(--mono); }
-    .tc-value.mismatch { color: var(--red); }
-    .run-pending { display: flex; align-items: center; gap: 10px; color: var(--muted); padding: 6px 0; }
-    .spinner {
-      width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--border); border-top-color: var(--text);
-      animation: spin .7s linear infinite;
-    }
-    @keyframes spin { to { transform: rotate(360deg); } }
-
-    /* Toast */
-    .toast {
-      position: fixed; left: 50%; top: 58px; transform: translateX(-50%);
-      background: var(--panel-2); border: 1px solid var(--border); border-left: 3px solid var(--yellow);
-      color: var(--text); padding: 10px 16px; border-radius: 8px; max-width: 480px;
-      box-shadow: 0 8px 24px rgba(0,0,0,0.4); z-index: 1000;
-    }
-
-    /* ---------- Responsive ---------- */
-
-    /* Touch screens: finger-sized targets */
-    @media (pointer: coarse) {
-      .tab { padding: 8px 10px; }
-      .nav-btn, .icon-btn { min-width: 40px; min-height: 40px; justify-content: center; }
-      .topbar .brand { min-width: 40px; min-height: 40px; }
-      .action { height: 40px; }
-      .case-chip { padding: 8px 14px; }
-      select, .lang-btn { min-height: 40px; }
-      .source-link { padding: 10px 12px; }
-      .pl-row { padding: 13px 10px; }
-      .pl-search, .pl-difficulty { height: 42px; }
-      details.hint-item summary { padding: 4px 0; }
-    }
-
-    /* Tablet & phone: one scrolling column */
-    @media (max-width: 900px) {
-      html, body { height: auto; }
-      body { overflow: auto; min-height: 100%; }
-      .topbar { position: sticky; top: 0; z-index: 900; background: var(--bg); }
-      .workspace { flex-direction: column; }
-      .col-left, .col-right { flex: none; }
-      .panel-body { overflow: visible; }
-      .code-panel { flex: none; height: 62vh; min-height: 340px; }
-      .console-panel { flex: none; }
-      .panel { scroll-margin-top: 60px; }
-      .pl-drawer { width: 100vw; border-right: 0; }
-    }
-
-    /* Phone: compact top bar */
-    @media (max-width: 600px) {
-      .topbar { grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px; padding: 0 8px; height: 52px; }
-      .brand { margin-right: 2px; }
-      .brand-name, .list-icon, .topbar-right .nav-btn { display: none; }
-      .topbar-left { min-width: 0; gap: 2px; }
-      .topbar-left > * { flex: none; }
-      .topbar-left > #problemSlot { flex: 0 1 auto; min-width: 0; display: flex; }
-      .problem-btn { min-width: 0; max-width: 100%; }
-      .problem-btn span { min-width: 0; }
-      .action { padding: 0 12px; }
-      .action.hint .action-label, .action.run .action-label { display: none; }
-      #shuffleBtn { display: none; }
-      .avatar { margin-left: 0; }
-      .workspace { padding: 0 6px 6px; gap: 6px; }
-      .panel-body { padding: 14px 14px 20px; }
-      h1.problem-title { font-size: 20px; line-height: 28px; }
-      .tab + .tab::before { margin-right: 4px; }
-      .bug-hunt-timer { top: 60px !important; right: 10px !important; }
-      .toast { top: auto; bottom: 16px; width: calc(100% - 24px); }
-    }
-
-    /* Small phones: the problem title button carries navigation */
-    @media (max-width: 440px) {
-      #prevBtn, #nextBtn { display: none; }
-    }
-
-    ::-webkit-scrollbar { width: 8px; height: 8px; }
-    ::-webkit-scrollbar-thumb { background: #4a4a4a; border-radius: 4px; }
-    ::-webkit-scrollbar-track { background: transparent; }
-  </style>
 </head>
 <body>
   <!-- ======================= Catalog (home) ======================= -->
@@ -400,19 +47,21 @@
     </div>
 
     <div class="topbar-right">
-      <button class="nav-btn" title="Settings" aria-label="Settings">
-        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.8 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.8-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3.2 14H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 3.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.8 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 20.8 10H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
-      </button>
       <div class="avatar" id="avatar">U</div>
     </div>
   </header>
 
   <!-- ======================= Workspace ======================= -->
-  <main class="workspace">
+  <nav class="view-switch" aria-label="Workspace views">
+    <button data-view="problem" aria-pressed="true">Problem</button>
+    <button data-view="code" aria-pressed="false">Code</button>
+    <button data-view="tests" aria-pressed="false">Tests</button>
+  </nav>
+  <main class="workspace" data-view="problem">
     <!-- Left: problem -->
-    <div class="col-left">
+    <div class="col-left" id="problemColumn">
       <section class="panel">
-        <div class="panel-head" role="tablist">
+        <div class="panel-head" role="tablist" aria-label="Problem">
           <button class="tab active" data-tab="description">
             <svg class="icon tab-icon-blue" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/></svg>
             Description
@@ -439,8 +88,9 @@
           </div>
 
           <div class="tab-page" data-page="hints" hidden>
+            <section class="ai-panel" id="aiPanel" aria-label="AI help" hidden></section>
             <div id="problemHints"></div>
-            <div class="section-label">AI hints</div>
+            <div class="section-label">Hints for your code</div>
             <div id="hintList"><p class="empty">No hints yet. Use the Hint button in the top bar.</p></div>
           </div>
 
@@ -450,6 +100,10 @@
         </div>
       </section>
     </div>
+
+    <div class="splitter splitter-x" id="colSplitter" role="separator" tabindex="0" aria-orientation="vertical"
+      aria-label="Resize the problem panel" aria-controls="problemColumn" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"
+      title="Drag to resize, double-click to reset"></div>
 
     <!-- Right: code + console -->
     <div class="col-right">
@@ -467,15 +121,21 @@
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
           </button>
         </div>
+        <div class="code-note" id="codeNote" hidden></div>
         <div id="editor"></div>
+        <div class="challenge" id="challengePanel" hidden></div>
         <div class="code-status">
-          <span id="saveState">Saved</span>
+          <span id="saveState"></span>
           <span id="cursorPos">Ln 1, Col 1</span>
         </div>
       </section>
 
-      <section class="panel console-panel">
-        <div class="panel-head" role="tablist">
+      <div class="splitter splitter-y" id="rowSplitter" role="separator" tabindex="0" aria-orientation="horizontal"
+        aria-label="Resize the test console" aria-controls="consolePanel" aria-valuemin="0" aria-valuemax="100" aria-valuenow="35"
+        title="Drag to resize, double-click to reset"></div>
+
+      <section class="panel console-panel" id="consolePanel">
+        <div class="panel-head" role="tablist" aria-label="Tests">
           <button class="tab active" data-ctab="testcase">
             <svg class="icon tab-icon-green" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 12l3 3 5-6"/></svg>
             Testcase
@@ -491,12 +151,15 @@
             <div id="caseDetail"></div>
           </div>
           <div class="tab-page" data-cpage="result" hidden>
-            <div id="resultBody"><p class="empty">You must submit your code first.</p></div>
+            <div id="resultBody"><p class="empty">Run your code to see results here.</p></div>
           </div>
         </div>
       </section>
     </div>
   </main>
+
+  <!-- Verdicts and notices, for screen readers -->
+  <div id="liveStatus" class="sr-only" role="status"></div>
 
   <!-- Built-in demo problem (shown when no LeetCode problem is selected) -->
   <template id="demoContent">

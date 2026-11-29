@@ -276,7 +276,7 @@ export class BugHuntSession {
   }
 
   private startCountdown(): void {
-    const timer = setInterval(() => {
+    const timer = window.setInterval(() => {
       this.remainingTime--;
       this.timerEl.innerText = `${this.remainingTime}s`;
 
@@ -294,6 +294,13 @@ export class BugHuntSession {
       }
     }, 1000);
     this.timerId = timer;
+  }
+
+  /** End the hunt without a result (e.g. the learner left the problem). */
+  cancel(): void {
+    clearInterval(this.timerId);
+    this.bugHuntActive = false;
+    this.timerEl.remove();
   }
 
   recordSelection(selectedLine: number, explanation: string): void {
@@ -357,7 +364,8 @@ export async function gradeBossRound(
 
 export class FirestoreSessionManager {
   async saveSession(session: SolveSessionDocument): Promise<void> {
-    console.log('Session saved to Firestore:', session.sessionId);
+    // Firestore isn't connected yet: results are kept in this browser only
+    // (see src/learner)
   }
 
   async getSession(sessionId: string): Promise<SolveSessionDocument | null> {

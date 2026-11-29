@@ -1,0 +1,10 @@
+/* Workspace styles, in cascade order (the catalog page adds catalog/catalog.css). */
+@import './base.css';
+@import './topbar.css';
+@import './workspace.css';
+@import './problem-content.css';
+@import './problem-drawer.css';
+@import './editor-console.css';
+@import './run-results.css';
+@import './toast.css';
+@import './responsive.css';

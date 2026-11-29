@@ -9,7 +9,7 @@ import {
   DailyChallenge, Difficulty, ProblemFilters, ProblemSummary, SortField,
   fetchCounts, fetchDaily, fetchProblemList, fetchRandomSlug
 } from "../leetcode/api";
-import { onProgressChange, progressStats, progressStatus } from "../progress";
+import { onProgressChange, progressStats, progressStatus } from "../learner/progress";
 import { showMenu } from "../ui/menu";
 
 const PAGE_SIZE = 50;
@@ -47,6 +47,9 @@ const SORTS: { label: string; orderBy?: SortField; sortOrder?: "ASCENDING" | "DE
   { label: "Difficulty: hard to easy", orderBy: "DIFFICULTY", sortOrder: "DESCENDING" }
 ];
 
+/** Each sort's value in the URL, in the same order as SORTS. */
+const SORT_KEYS = ["", "acceptance-desc", "acceptance-asc", "difficulty-asc", "difficulty-desc"];
+
 const ICON = {
   check: I('<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>'),
   half: I('<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/>'),
@@ -60,6 +63,8 @@ export interface CatalogOptions {
   onOpenDemo: () => void;
   /** Whether the LeetCode problem library is available (leetcode_catalog flag). */
   libraryEnabled: () => boolean;
+  /** Whether to show the sidebar's Demo challenge button (show_demo_button flag). */
+  demoButtonEnabled: () => boolean;
 }
 
 export class CatalogPage {
@@ -73,6 +78,7 @@ export class CatalogPage {
   private libraryLoaded = false;
   private daily: DailyChallenge | null = null;
   private totals: Record<string, number> = {};
+  private searchTimer = 0;
 
   private rowsEl!: HTMLElement;
   private statusEl!: HTMLElement;
@@ -88,16 +94,19 @@ export class CatalogPage {
       this.render();
       onProgressChange(() => this.refreshProgress());
     }
-    this.refreshLibrary();
+    this.applyUrl();
+    this.applyFlags();
     this.refreshProgress();
   }
 
   /**
-   * Show or hide everything that depends on LeetCode, loading it the first
-   * time it's enabled. Call again when the leetcode_catalog flag changes.
+   * Apply the flags: show or hide the Demo challenge button, and everything
+   * that depends on LeetCode, loading it the first time it's enabled. Call
+   * again when flags change.
    */
-  refreshLibrary(): void {
+  applyFlags(): void {
     if (!this.started) return;
+    this.root.querySelector<HTMLElement>('[data-demo-button]')!.hidden = !this.options.demoButtonEnabled();
     const enabled = this.options.libraryEnabled();
     this.root.classList.toggle('library-off', !enabled);
     if (enabled && !this.libraryLoaded) {
@@ -105,6 +114,68 @@ export class CatalogPage {
       this.reload();
       this.loadSidebarData();
     }
+  }
+
+  // --------------------------------------------------------------------------
+  // Filters in the URL, so they can be shared and Back restores them
+  // --------------------------------------------------------------------------
+
+  private filterParams(): string {
+    const f = this.filters;
+    const params = new URLSearchParams();
+    if (f.search?.trim()) params.set('q', f.search.trim());
+    if (f.tag) params.set('topic', f.tag);
+    if (f.category) params.set('category', f.category);
+    if (f.difficulty) params.set('difficulty', f.difficulty);
+    if (this.sortIndex) params.set('sort', SORT_KEYS[this.sortIndex]);
+    return params.toString();
+  }
+
+  /** Take the filters from the URL, ignoring values that don't exist. */
+  private applyUrl(): void {
+    const params = new URLSearchParams(location.search);
+    const known = <T extends string>(name: string, values: readonly T[]) =>
+      values.find(value => value !== '' && value === params.get(name));
+    const before = this.filterParams();
+    clearTimeout(this.searchTimer);
+    this.sortIndex = Math.max(0, SORT_KEYS.indexOf(params.get('sort') ?? ''));
+    this.filters = {
+      search: params.get('q') ?? '',
+      tag: known('topic', TOPICS.map(t => t[0])),
+      category: known('category', CATEGORIES.map(c => c[0])),
+      difficulty: known('difficulty', ['Easy', 'Medium', 'Hard'] as const),
+      orderBy: SORTS[this.sortIndex].orderBy,
+      sortOrder: SORTS[this.sortIndex].sortOrder
+    };
+    this.syncControls();
+    if (this.libraryLoaded && this.filterParams() !== before) this.reload();
+  }
+
+  private writeUrl(): void {
+    // A late search must not touch a problem's URL
+    if (!document.body.classList.contains('view-catalog')) return;
+    const query = this.filterParams();
+    history.replaceState(null, '', query ? `?${query}` : location.pathname);
+  }
+
+  private clearFilters(): void {
+    clearTimeout(this.searchTimer);
+    this.filters = {};
+    this.sortIndex = 0;
+    this.syncControls();
+    this.reload();
+  }
+
+  /** Make the search box, topics, categories and sort button match the filters. */
+  private syncControls(): void {
+    this.root.querySelector<HTMLInputElement>('[data-search]')!.value = this.filters.search ?? '';
+    this.root.querySelectorAll<HTMLElement>('[data-category]').forEach(pill => {
+      const active = pill.dataset.category === (this.filters.category ?? '');
+      pill.classList.toggle('active', active);
+      pill.setAttribute('aria-pressed', String(active));
+    });
+    this.root.querySelector('[data-sort]')!.classList.toggle('has-value', this.sortIndex !== 0);
+    this.renderTopics(this.totals);
   }
 
   // --------------------------------------------------------------------------
@@ -129,7 +200,7 @@ export class CatalogPage {
       <div class="cat-layout">
         <aside class="cat-side" aria-label="Sections">
           <a class="cat-side-item active" href="./">${I('<path d="M4 19V5M8 19V5M12 19l4-14 4 14"/>')}Library</a>
-          <button class="cat-side-item" data-demo>${I('<path d="M5 12l5 5L20 7"/>')}Demo challenge</button>
+          <button class="cat-side-item" data-demo data-demo-button>${I('<path d="M5 12l5 5L20 7"/>')}Demo challenge</button>
           <button class="cat-side-item" data-random data-library>${I('<path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/>')}Random problem</button>
           <div class="cat-side-sep"></div>
           <p class="cat-side-note">Your progress is saved in this browser. Prove a problem by passing its Bug Hunt.</p>
@@ -164,9 +235,9 @@ export class CatalogPage {
             <button class="cat-expand" data-expand aria-expanded="false">Expand ${I('<path d="M6 9l6 6 6-6"/>')}</button>
           </div>
 
-          <div class="cat-pills" role="tablist" aria-label="Category" data-library>
+          <div class="cat-pills" role="group" aria-label="Category" data-library>
             ${CATEGORIES.map(([slug, name, icon]) =>
-              `<button class="cat-pill${slug === '' ? ' active' : ''}" data-category="${slug}" role="tab">${icon}${name}</button>`).join('')}
+              `<button class="cat-pill${slug === '' ? ' active' : ''}" data-category="${slug}">${icon}${name}</button>`).join('')}
           </div>
 
           <div class="cat-toolbar" data-library>
@@ -181,7 +252,7 @@ export class CatalogPage {
           <div class="cat-active-filters" data-filter-chips data-library></div>
 
           <div class="cat-rows" role="list" data-rows data-library></div>
-          <div class="cat-status" data-status data-library></div>
+          <div class="cat-status" role="status" data-status data-library></div>
         </main>
 
         <aside class="cat-right">
@@ -206,15 +277,14 @@ export class CatalogPage {
       search.scrollIntoView({ block: 'center', behavior: 'smooth' });
       search.focus({ preventScroll: true });
     });
-    let debounce = 0;
     search.addEventListener('input', () => {
-      clearTimeout(debounce);
-      debounce = window.setTimeout(() => { this.filters.search = search.value; this.reload(); }, 300);
+      clearTimeout(this.searchTimer);
+      this.searchTimer = window.setTimeout(() => { this.filters.search = search.value; this.reload(); }, 300);
     });
 
     this.root.querySelectorAll<HTMLElement>('[data-category]').forEach(pill => pill.addEventListener('click', () => {
-      this.root.querySelectorAll('[data-category]').forEach(p => p.classList.toggle('active', p === pill));
       this.filters.category = pill.dataset.category || undefined;
+      this.syncControls();
       this.reload();
     }));
 
@@ -286,6 +356,7 @@ export class CatalogPage {
     this.loading = false;
     this.rowsEl.replaceChildren();
     this.statusEl.textContent = '';
+    this.writeUrl();
     this.renderFilterChips();
     this.root.querySelector('[data-filter]')!.classList.toggle('has-value', !!this.filters.difficulty);
     if (this.isDefaultView() && this.daily) this.rowsEl.appendChild(this.dailyRow(this.daily));
@@ -312,7 +383,14 @@ export class CatalogPage {
       chip.appendChild(x);
       return chip;
     }));
-    this.filterChipsEl.hidden = chips.length === 0;
+    if (!this.isDefaultView()) {
+      const clearAll = document.createElement('button');
+      clearAll.className = 'link-btn';
+      clearAll.textContent = 'Clear all';
+      clearAll.addEventListener('click', () => this.clearFilters());
+      this.filterChipsEl.appendChild(clearAll);
+    }
+    this.filterChipsEl.hidden = this.isDefaultView();
   }
 
   private async loadMore(): Promise<void> {

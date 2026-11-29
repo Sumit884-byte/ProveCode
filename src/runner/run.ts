@@ -10,6 +10,7 @@ import { compileTypeScript } from "./typescript";
 
 export type RunVerdict =
   | "Accepted"
+  | "Finished" // ran, but no expected outputs to check against
   | "Wrong Answer"
   | "Runtime Error"
   | "Compile Error"
@@ -24,8 +25,10 @@ export interface CaseResult {
   output: string | null;
   stdout: string;
   error: string | null;
-  /** null when the expected output is unknown */
+  /** null when the output can't be checked */
   passed: boolean | null;
+  /** It differs from the example, but this problem accepts several answers */
+  uncertain: boolean;
 }
 
 export interface RunResult {
@@ -50,6 +53,7 @@ export async function runTests(
 
   const reason = unsupportedReason(language, meta, options.allowedLanguages);
   if (reason) return blank("Not Supported", reason);
+  if (caseArgs.length === 0) return blank("Not Supported", "This problem has no example testcases to run.");
 
   let source = code;
   if (language === "typescript") {
@@ -105,23 +109,40 @@ export async function runTests(
     JSON.parse(stdout.slice(markerAt + RESULT_MARKER.length));
   const cases: CaseResult[] = raw.map((r, i) => {
     const expected = testCases[i]?.expectedOutput ?? "";
+    let passed: boolean | null = null;
+    let uncertain = false;
+    if (!r.ok) {
+      passed = false;
+    } else if (expected.trim() !== "") {
+      const rules = meta?.rules;
+      const output = r.output ?? "null";
+      passed = [expected, ...(rules?.alternatives[i] ?? [])].some(answer => outputsMatch(output, answer, rules?.order));
+      if (!passed && rules?.severalAnswers) {
+        passed = null;
+        uncertain = true;
+      }
+    }
     return {
       input: testCases[i]?.input ?? "",
       expected,
       output: r.ok ? r.output ?? "null" : null,
       stdout: r.stdout,
       error: r.ok ? null : cleanup(r.error ?? "", program),
-      passed: !r.ok ? false : expected.trim() === "" ? null : outputsMatch(r.output ?? "null", expected)
+      passed,
+      uncertain
     };
   });
 
   const verdict: RunVerdict = cases.some(c => c.error)
     ? "Runtime Error"
-    : cases.some(c => c.passed === false) ? "Wrong Answer" : "Accepted";
+    : cases.some(c => c.passed === false) ? "Wrong Answer"
+    : cases.some(c => c.passed) && !cases.some(c => c.uncertain) ? "Accepted" : "Finished";
   return {
     verdict,
     cases,
-    message: cases.find(c => c.error)?.error ?? null,
+    message: cases.find(c => c.error)?.error
+      ?? (verdict === "Finished" && cases.some(c => c.uncertain)
+        ? "This problem accepts more than one answer. Yours differs from the example, so ProveCode can't tell whether it's right." : null),
     runtimeMs: raw.reduce((n, r) => n + r.ms, 0)
   };
 }
@@ -165,10 +186,26 @@ function cleanup(text: string, program: HarnessProgram): string {
 // Output comparison: JSON-aware, with tolerance for floating point
 // ----------------------------------------------------------------------------
 
-export function outputsMatch(actual: string, expected: string): boolean {
+export function outputsMatch(actual: string, expected: string, order: "strict" | "rows" | "nested" = "strict"): boolean {
   const a = parseLoose(actual), e = parseLoose(expected);
-  if (a.ok && e.ok) return deepEqual(a.value, e.value);
+  if (a.ok && e.ok) {
+    if (order === "strict") return deepEqual(a.value, e.value);
+    const nested = order === "nested";
+    return deepEqual(sorted(a.value, nested), sorted(e.value, nested));
+  }
   return actual.replace(/\s+/g, "") === expected.replace(/\s+/g, "");
+}
+
+/** Sort an array's items (and with `nested`, each row's items first) so order doesn't matter. */
+function sorted(value: unknown, nested: boolean): unknown {
+  if (!Array.isArray(value)) return value;
+  const items = nested ? value.map(item => sorted(item, true)) : [...value];
+  return items.every(item => typeof item === "number")
+    ? items.sort((x, y) => (x as number) - (y as number))
+    : items.sort((x, y) => {
+        const a = JSON.stringify(x), b = JSON.stringify(y);
+        return a < b ? -1 : a > b ? 1 : 0;
+      });
 }
 
 function parseLoose(text: string): { ok: boolean; value?: unknown } {

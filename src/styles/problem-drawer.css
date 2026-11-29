@@ -1,0 +1,46 @@
+/* Problem List button and drawer */
+
+/* Problem List button + drawer */
+.problem-btn { color: var(--text); font-weight: 500; max-width: 340px; }
+.problem-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-root[hidden] { display: none; }
+.pl-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 1500; }
+.pl-drawer {
+  position: fixed; top: 0; left: 0; bottom: 0; width: min(560px, 92vw); z-index: 1600;
+  background: var(--panel); border-right: 1px solid var(--border); display: flex; flex-direction: column;
+  box-shadow: 8px 0 32px rgba(0,0,0,.4); animation: slideIn .18s ease-out;
+}
+@keyframes slideIn { from { transform: translateX(-24px); opacity: 0; } }
+.pl-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px 6px; font-size: 16px; }
+.pl-controls { display: flex; gap: 8px; padding: 8px 16px; }
+.pl-search {
+  flex: 1; display: flex; align-items: center; gap: 8px; padding: 0 10px; height: 34px;
+  background: var(--panel-2); border-radius: 8px; color: var(--faint);
+}
+.pl-search input { flex: 1; background: none; border: 0; outline: none; color: var(--text); font: inherit; }
+.pl-difficulty { background: var(--panel-2); border-radius: 8px; padding: 0 10px; height: 34px; }
+.pl-count { color: var(--faint); font-size: 12px; padding: 2px 16px 8px; }
+.pl-list { flex: 1; overflow-y: auto; padding: 0 8px; }
+.pl-row {
+  width: 100%; display: grid; grid-template-columns: 1fr 64px 52px 20px; gap: 10px; align-items: center;
+  text-align: left; padding: 9px 10px; border-radius: 8px;
+}
+.pl-row:nth-child(odd) { background: rgba(255,255,255,0.03); }
+.pl-row:hover { background: rgba(255,255,255,0.08); }
+.pl-row.active { background: rgba(10,132,255,0.15); }
+.pl-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-ac { color: var(--faint); font-size: 13px; text-align: right; }
+.pl-diff { font-size: 13px; }
+.pl-diff.diff-Easy { color: var(--easy); }
+.pl-diff.diff-Medium { color: var(--medium); }
+.pl-diff.diff-Hard { color: var(--hard); }
+.pl-lock { color: var(--yellow); display: grid; place-items: center; }
+.pl-status { padding: 12px 16px 16px; color: var(--faint); font-size: 13px; min-height: 40px; }
+.constraints { padding-left: 20px; margin: 0; }
+.constraints li { margin-bottom: 6px; }
+.empty { color: var(--faint); }
+.hint-item {
+  background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px;
+  padding: 12px 14px; margin-bottom: 10px;
+}
+.hint-item .hint-meta { color: var(--faint); font-size: 12px; margin-bottom: 4px; }

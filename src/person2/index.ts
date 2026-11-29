@@ -14,6 +14,14 @@ import {
 // Import Tree-sitter - in production, this would be @wasm-tree/sitter
 // For Day 1, we implement a simplified parser that handles common patterns
 
+export interface MutationCheck {
+  allPassed: boolean;
+  failingTestCase: { input: string; expectedOutput: string; actualOutput: string } | null;
+}
+
+/** Really runs a mutant. allPassed: true also means "not a usable bug" (e.g. it doesn't compile). */
+export type MutationVerifier = (mutatedCode: string) => Promise<MutationCheck>;
+
 /**
  * AST Bug-Injection Engine
  * Parses accepted code and applies deterministic single-line mutations
@@ -23,9 +31,13 @@ export class BugInjectionEngine {
   private language: SupportedLanguage;
   private testCases: TestCase[];
 
-  constructor(language: SupportedLanguage, testCases: TestCase[]) {
+  private verifier?: MutationVerifier;
+
+  /** Without a verifier, whether a mutant breaks a test is only simulated. */
+  constructor(language: SupportedLanguage, testCases: TestCase[], verifier?: MutationVerifier) {
     this.language = language;
     this.testCases = testCases;
+    this.verifier = verifier;
   }
 
   /**
@@ -58,7 +70,9 @@ export class BugInjectionEngine {
       const mutation = this.applyRule(rule, ast, acceptedCode);
       if (mutation && mutation.success) {
         // Verify the mutated code fails at least one test case
-        const testResult = await this.testMutation(mutation.mutatedCode, this.testCases);
+        const testResult = this.verifier
+          ? await this.verifier(mutation.mutatedCode)
+          : await this.testMutation(mutation.mutatedCode, this.testCases);
         if (!testResult.allPassed) {
           // Found a valid bug - return the mutation
           return {
@@ -226,9 +240,24 @@ export class BugInjectionEngine {
         }
       }
 
-      // Pattern 3: min to max
+      // Pattern 3: min to max, and max to min
       if (line.includes('min(') || line.includes('max(')) {
-        const mutated = line.replace('min(', 'max(');
+        const mutated = line.includes('min(') ? line.replace('min(', 'max(') : line.replace('max(', 'min(');
+        if (mutated !== line) {
+          return {
+            success: true,
+            mutatedCode: lines.join('\n'),
+            brokenLine: i + 1,
+            originalLineText: line,
+            mutatedLineText: mutated,
+            ruleApplied: "OPERATOR_FLIP"
+          };
+        }
+      }
+
+      // Pattern 4: flip a comparison outside loop headers (a > b to a < b)
+      if (!/^\s*(for|while)\b/.test(line)) {
+        const mutated = line.replace(/ ([<>]) /, (_m, op) => (op === '>' ? ' < ' : ' > '));
         if (mutated !== line) {
           return {
             success: true,

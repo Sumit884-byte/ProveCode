@@ -21,22 +21,26 @@ export function renderPending(container: HTMLElement, label = 'Running…'): voi
 /**
  * @param paramNames names for each argument (shown as "name =" labels)
  * @param caseArgs   raw argument values per case
+ * @param labels     name of each case ("Case 1", "Custom 1", ...)
  */
-export function renderRunResult(container: HTMLElement, result: RunResult, paramNames: string[], caseArgs: string[][]): void {
+export function renderRunResult(container: HTMLElement, result: RunResult, paramNames: string[], caseArgs: string[][], labels: string[] = []): void {
   const good = result.verdict === 'Accepted';
+  const neutral = ['Not Supported', 'Runner Unavailable', 'Finished'].includes(result.verdict);
   const head = el('div', 'run-head');
-  head.append(el('span', `run-verdict ${good ? 'ok' : result.verdict === 'Not Supported' || result.verdict === 'Runner Unavailable' ? 'info' : 'bad'}`, result.verdict));
+  head.append(el('span', `run-verdict ${good ? 'ok' : neutral ? 'info' : 'bad'}`, result.verdict));
   if (result.runtimeMs != null) head.appendChild(el('span', 'run-runtime', `Runtime: ${result.runtimeMs} ms`));
   const nodes: HTMLElement[] = [head];
 
   if (result.cases.length === 0) {
-    if (result.message) nodes.push(el('pre', result.verdict === 'Not Supported' || result.verdict === 'Runner Unavailable' ? 'run-info' : 'run-error', result.message));
+    if (result.message) nodes.push(el('pre', neutral ? 'run-info' : 'run-error', result.message));
     container.replaceChildren(...nodes);
     return;
   }
 
   // A crash in one case: LeetCode shows the error above the case details
   if (result.verdict === 'Runtime Error' && result.message) nodes.push(el('pre', 'run-error', result.message));
+
+  if (result.verdict === 'Finished' && result.message) nodes.push(el('pre', 'run-info', result.message));
 
   const chips = el('div', 'case-chips');
   const detail = el('div', 'run-detail');
@@ -56,14 +60,17 @@ export function renderRunResult(container: HTMLElement, result: RunResult, param
     } else {
       const output = el('code', `tc-value${c.passed === false ? ' mismatch' : ''}`, c.output ?? '');
       blocks.push(el('div', 'tc-label', 'Output'), output);
-      blocks.push(el('div', 'tc-label', 'Expected'), el('code', 'tc-value', c.expected || '(not stated in the problem)'));
+      blocks.push(el('div', 'tc-label', 'Expected'), el('code', 'tc-value', c.expected || (labels[index]?.startsWith('Custom') ? '(your own case: nothing to compare with)' : '(not stated in the problem)')));
     }
     detail.replaceChildren(...blocks);
   };
   result.cases.forEach((c, i) => {
     const chip = el('button', 'case-chip');
-    chip.appendChild(el('span', `case-dot ${c.passed === true ? 'pass' : c.passed === false ? 'fail' : 'unknown'}`));
-    chip.appendChild(document.createTextNode(`Case ${i + 1}`));
+    // A symbol and a spoken status as well as a color
+    const [state, symbol, spoken] = c.passed === true ? ['pass', '✓', 'passed'] : c.passed === false ? ['fail', '✗', 'failed'] : c.uncertain ? ['unknown', '?', "couldn't be checked"] : ['unknown', '•', 'not checked'];
+    const mark = el('span', `case-mark ${state}`, symbol);
+    mark.setAttribute('aria-hidden', 'true');
+    chip.append(mark, document.createTextNode(labels[i] ?? `Case ${i + 1}`), el('span', 'sr-only', `, ${spoken}`));
     chip.addEventListener('click', () => select(i));
     chips.appendChild(chip);
   });

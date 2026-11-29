@@ -1,4 +1,4 @@
-// Creates ProveCode's feature flags (src/flags.json) in a Flagsmith project,
+// Creates ProveCode's feature flags (src/flags/flags.json) in a Flagsmith project,
 // with their defaults and descriptions. Idempotent: existing flags are left
 // as they are. Works with Flagsmith Cloud and self-hosted servers.
 //
@@ -18,7 +18,7 @@ for (const file of ['.env.local', '.env']) {
 }
 
 const dryRun = process.argv.includes('--dry-run');
-const flags = JSON.parse(readFileSync(new URL('../src/flags.json', import.meta.url), 'utf8'));
+const flags = JSON.parse(readFileSync(new URL('../src/flags/flags.json', import.meta.url), 'utf8'));
 const api = (process.env.FLAGSMITH_API_URL || process.env.VITE_FLAGSMITH_API_URL || 'https://api.flagsmith.com/api/v1/').replace(/\/?$/, '/');
 const key = process.env.FLAGSMITH_ADMIN_API_KEY;
 const project = process.env.FLAGSMITH_PROJECT_ID;
