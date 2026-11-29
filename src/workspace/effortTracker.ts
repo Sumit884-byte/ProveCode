@@ -9,8 +9,13 @@ import { Effort, loadEffort, saveEffort } from '../learner/attempts';
 /** Shorter pastes (a name, a bracket) count as typing. */
 const MIN_PASTE = 30;
 
-/** @param target the problem and language being worked on, or null if none is */
-export function trackEffort(editor: any, target: () => { slug: string; language: SupportedLanguage } | null): void {
+/**
+ * @param target  the problem and language being worked on, or null if none is
+ * @param isStart whether this code is a fresh start (empty or the starter code)
+ */
+export function trackEffort(
+  editor: any, target: () => { slug: string; language: SupportedLanguage } | null, isStart: (code: string) => boolean
+): void {
   const update = (change: (effort: Effort) => void) => {
     const current = target();
     if (!current) return;
@@ -32,21 +37,68 @@ export function trackEffort(editor: any, target: () => { slug: string; language:
   document.addEventListener('copy', rememberOwn, true);
   document.addEventListener('cut', rememberOwn, true);
 
+  // Starting over (an empty editor or the starter code) clears the counts. If
+  // the old code then comes back by undo or paste, so do its counts; otherwise
+  // clearing and restoring pasted code would make it look typed. Like ownText,
+  // this code is only kept in memory.
+  let longest = ''; // longest version since the counts last started
+  let cleared: { key: string; code: string; typedChars: number; pastedChars: number } | null = null;
+  const keyOf = (t: { slug: string; language: SupportedLanguage }) => `${t.slug}:${t.language}`;
+
+  const restoreIfReturned = (text: string) => {
+    const current = target();
+    const returned = text.trim();
+    if (!cleared || !current || cleared.key !== keyOf(current) || returned.length < MIN_PASTE) return;
+    if (!cleared.code.includes(returned) && !returned.includes(cleared.code)) return;
+    const { typedChars, pastedChars } = cleared;
+    cleared = null;
+    update(effort => {
+      effort.typedChars += typedChars;
+      effort.pastedChars += pastedChars;
+    });
+  };
+
   editor.onDidChangeModelContent((e: any) => {
-    if (e.isFlush || e.isUndoing || e.isRedoing) return; // set by the app, or not new text
+    const code: string = editor.getValue();
+    if (e.isFlush) { // set by the app: a problem, language, reset or challenge
+      longest = code;
+      return;
+    }
+    const current = target();
+    if (!current) return;
+
+    const undone = e.isUndoing || e.isRedoing;
     const added = e.changes.reduce((sum: number, change: any) => sum + change.text.length, 0);
-    if (added) update(effort => { effort.typedChars += added; });
+    if (added && !undone) update(effort => { effort.typedChars += added; });
+
+    if (isStart(code)) {
+      const { typedChars, pastedChars } = loadEffort(current.slug, current.language);
+      if (typedChars + pastedChars > 0) {
+        const key = keyOf(current);
+        // Clearing something short keeps the longer code cleared before it
+        if (cleared?.key !== key || longest.trim().length >= MIN_PASTE) {
+          cleared = { key, code: longest.trim(), typedChars, pastedChars };
+        }
+        update(effort => { effort.typedChars = effort.pastedChars = 0; });
+      }
+      longest = '';
+    } else {
+      if (undone) restoreIfReturned(code);
+      if (code.length > longest.length) longest = code;
+    }
   });
 
-  // Fires after the change above, which counted the paste as typing: move it
+  // Fires after the change above, which counted the paste as typing
   editor.onDidPaste((e: any) => {
     const text: string = editor.getModel().getValueInRange(e.range);
     const trimmed = text.trim();
-    if (trimmed.length < MIN_PASTE || (ownText.trim() && trimmed === ownText.trim())) return;
+    const own = trimmed !== '' && trimmed === ownText.trim();
+    if (!own && trimmed.length < MIN_PASTE) return;
     update(effort => {
       effort.typedChars = Math.max(0, effort.typedChars - text.length);
-      effort.pastedChars += text.length;
+      if (!own) effort.pastedChars += text.length; // own code was counted when first entered
     });
+    if (own) restoreIfReturned(text);
   });
 
   // Opening one of the app's own links isn't leaving to look for an answer

@@ -38,6 +38,7 @@ import { unsupportedReason } from "./runner/harness";
 import { renderPending, renderRunResult } from "./runner/resultView";
 
 // Catalog (home) page
+import { DashboardPage } from "./analytics/dashboardPage";
 import { CatalogPage } from "./catalog/catalogPage";
 
 // Learner progress, identity and feature flags (Flagsmith)
@@ -163,18 +164,13 @@ document.addEventListener('DOMContentLoaded', () => {
     updateCodeNote();
   }
 
-  // Registered before the draft handler below, which clears the counts when
-  // the learner goes back to the starter code or an empty editor
   trackEffort(editor, () => isLocked() || settingCode || document.body.classList.contains('view-catalog')
-    ? null : { slug: storageKey(problem), language });
+    ? null : { slug: storageKey(problem), language },
+    code => !code.trim() || code === starterCode(problem, language));
 
   editor.onDidChangeModelContent(() => {
     if (settingCode || !loaded || hunt) return;
     const code = editor.getValue();
-    if (!code.trim() || code === starterCode(problem, language)) {
-      const { tabSwitches } = loadEffort(storageKey(problem), language);
-      saveEffort(storageKey(problem), language, { typedChars: 0, pastedChars: 0, tabSwitches });
-    }
     const saved = saveDraft(storageKey(problem), language, code === starterCode(problem, language) ? null : code);
     saveState.textContent = saved ? 'Saved in this browser' : "Couldn't save your code in this browser";
   });
@@ -278,15 +274,28 @@ document.addEventListener('DOMContentLoaded', () => {
   if (avatar) avatar.title = userId;
 
   // ============================================================================
-  // Routing: no ?problem → catalog, ?problem=demo → demo, ?problem=<slug> → LeetCode
+  // Routing: no ?problem → catalog, ?view=analytics → analytics, ?problem=demo → demo, ?problem=<slug> → LeetCode
   // ============================================================================
 
   const catalog = new CatalogPage(document.getElementById('catalogView')!, {
     onOpenProblem: openProblem,
     onOpenDemo: () => openProblem(DEMO_SLUG),
+    onOpenAnalytics: () => goTo('?view=analytics'),
     libraryEnabled: () => isEnabled('leetcode_catalog'),
     demoButtonEnabled: () => isEnabled('show_demo_button')
   });
+
+  const dashboard = new DashboardPage(document.getElementById('dashboardView')!, {
+    onHome: () => goTo(location.pathname),
+    onDemo: () => openProblem(DEMO_SLUG)
+  });
+
+  /** Open a page other than a problem, as a new history entry. */
+  function goTo(url: string): void {
+    history.pushState(null, '', url);
+    route();
+    window.scrollTo(0, 0);
+  }
 
   // Flag: leetcode_catalog switches the LeetCode library (and every request
   // to it) off, leaving the built-in demo problem.
@@ -301,7 +310,7 @@ document.addEventListener('DOMContentLoaded', () => {
   onFlagsChange(applyLibraryFlag);
 
   function showWorkspace(): void {
-    document.body.classList.remove('view-catalog');
+    document.body.classList.remove('view-catalog', 'view-dashboard');
     document.title = `${document.getElementById('problemTitle')!.textContent} · ProveCode`;
     window.scrollTo(0, 0);
   }
@@ -347,7 +356,15 @@ document.addEventListener('DOMContentLoaded', () => {
         loadToken++;
         requestedSlug = null;
       }
+      // Analytics also uses view-catalog, which means "not in the workspace"
+      const analytics = new URLSearchParams(location.search).get('view') === 'analytics';
       document.body.classList.add('view-catalog');
+      document.body.classList.toggle('view-dashboard', analytics);
+      if (analytics) {
+        document.title = 'Analytics · ProveCode';
+        dashboard.show();
+        return;
+      }
       document.title = 'Problems · ProveCode';
       catalog.show();
       applyBugHuntCopy();
