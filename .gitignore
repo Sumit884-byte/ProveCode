@@ -9,3 +9,5 @@ backend/piston-packages/
 .env.*.local
 demo/
 .vercel
+.env*
+!.env.example

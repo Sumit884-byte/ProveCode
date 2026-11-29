@@ -109,3 +109,23 @@ export const mockSolveSessionDocument: SolveSessionDocument = {
     verdict: "NOT_YET" as const
   }
 };
+
+// Mock problem list for LeetCode fallback
+export const mockProblemList: { total: number; problems: Array<{ frontendId: string; title: string; slug: string; difficulty: string; paidOnly: boolean; acRate: number; tags: string[] }> } = {
+  total: 100,
+  problems: [
+    { frontendId: "1", title: "Two Sum", slug: "two-sum", difficulty: "Easy", paidOnly: false, acRate: 55.2, tags: ["Array", "Hash Table"] },
+    { frontendId: "2", title: "Add Two Numbers", slug: "add-two-numbers", difficulty: "Medium", paidOnly: false, acRate: 42.1, tags: ["Linked List"] },
+    { frontendId: "3", title: "Longest Substring Without Repeating Characters", slug: "longest-substring-without-repeating-characters", difficulty: "Medium", paidOnly: false, acRate: 31.5, tags: ["String", "Sliding Window"] },
+    { frontendId: "4", title: "Median of Two Sorted Arrays", slug: "median-of-two-sorted-arrays", difficulty: "Hard", paidOnly: true, acRate: 38.7, tags: ["Array", "Binary Search"] },
+    { frontendId: "5", title: "Longest Palindromic Substring", slug: "longest-palindromic-substring", difficulty: "Medium", paidOnly: false, acRate: 44.7, tags: ["String", "Dynamic Programming"] },
+    { frontendId: "6", title: "ZigZag Conversion", slug: "zigzag-conversion", difficulty: "Easy", paidOnly: false, acRate: 56.3, tags: ["String"] },
+    { frontendId: "7", title: "Reverse Integer", slug: "reverse-integer", difficulty: "Medium", paidOnly: false, acRate: 46.3, tags: ["Math", "Two Pointers"] },
+    { frontendId: "8", title: "String to Integer (atoi)", slug: "string-to-integer-atoi", difficulty: "Hard", paidOnly: false, acRate: 30.2, tags: ["Math", "Two Pointers"] },
+    { frontendId: "9", title: "Palindrome Number", slug: "palindrome-number", difficulty: "Easy", paidOnly: false, acRate: 59.8, tags: ["Math"] },
+    { frontendId: "10", title: "Roman to Integer", slug: "roman-to-integer", difficulty: "Easy", paidOnly: false, acRate: 63.5, tags: ["Math"] }
+  ]
+};
+
+// Mock random slug that always returns a valid problem
+export const mockRandomSlug: string = "two-sum";
