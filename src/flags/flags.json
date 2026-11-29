@@ -7,7 +7,7 @@
   "verify_mutations": {
     "enabled": true,
     "value": null,
-    "description": "Run each injected bug against the examples and fall back to the Boss Round if it still passes. Off: trust the engine."
+    "description": "Run each injected bug against the examples and fall back to the Boss Round if it still passes. Off: no bug can be proven, so every submission gets the Boss Round."
   },
   "runnable_languages": {
     "enabled": true,
