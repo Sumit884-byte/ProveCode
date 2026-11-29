@@ -297,7 +297,14 @@ export interface DailyChallenge {
 /** Today's daily challenge problem. */
 export async function fetchDaily(): Promise<DailyChallenge> {
   const data = await gql<{ activeDailyCodingChallengeQuestion: any }>(
-    `{ activeDailyCodingChallengeQuestion { date question { questionFrontendId title titleSlug difficulty } } }`, {});
+    `{ activeDailyCodingChallengeQuestion { date question { questionFrontendId title titleSlug difficulty } } }`, {},
+    Promise.resolve({
+      activeDailyCodingChallengeQuestion: {
+        date: new Date().toISOString().split('T')[0],
+        question: { questionFrontendId: "1", title: "Two Sum", titleSlug: "two-sum", difficulty: "Easy" }
+      }
+    })
+  );
   const d = data.activeDailyCodingChallengeQuestion;
   return {
     date: d.date,
