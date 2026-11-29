@@ -19,6 +19,11 @@ export interface MenuOptions {
 
 let openMenu: { close: () => void } | null = null;
 
+/** Close the open menu, if any (e.g. when the page changes). */
+export function closeMenu(): void {
+  openMenu?.close();
+}
+
 export function showMenu<T>(
   anchor: HTMLElement,
   items: MenuItem<T>[],

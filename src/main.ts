@@ -22,6 +22,7 @@ import { showHint, showNotice, showVerdict } from "./workspace/feedback";
 import { applyBugHuntCopy, bugHuntSeconds } from "./workspace/bugHuntTime";
 import { setupSplitters } from "./workspace/splitters";
 import { revealPanel } from "./ui/dom";
+import { closeMenu } from "./ui/menu";
 
 // LeetCode problem source
 import { ProblemSummary, fetchProblem, fetchRandomSlug } from "./leetcode/api";
@@ -162,8 +163,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const drawer = new ProblemDrawer({
     demoTitle: DEMO_PROBLEM.title,
-    onSelectDemo: () => showDemoProblem(),
-    onSelect: (summary, index) => loadLeetCodeProblem(summary.slug, index, summary)
+    onSelectDemo: () => openProblem(DEMO_SLUG),
+    onSelect: (summary, index) => openProblem(summary.slug, index, summary)
   });
 
   createLanguagePicker(document.getElementById('langSlot') ?? document.body, () => language, switchLanguage);
@@ -179,16 +180,8 @@ document.addEventListener('DOMContentLoaded', () => {
   // ============================================================================
 
   const catalog = new CatalogPage(document.getElementById('catalogView')!, {
-    onOpenProblem: (slug, index, summary) => {
-      history.pushState(null, '', `?problem=${encodeURIComponent(slug)}`);
-      showWorkspace();
-      loadLeetCodeProblem(slug, index, summary);
-    },
-    onOpenDemo: () => {
-      history.pushState(null, '', `?problem=${DEMO_SLUG}`);
-      showWorkspace();
-      showDemoProblem();
-    },
+    onOpenProblem: openProblem,
+    onOpenDemo: () => openProblem(DEMO_SLUG),
     libraryEnabled: () => isEnabled('leetcode_catalog')
   });
 
@@ -206,10 +199,34 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function showWorkspace(): void {
     document.body.classList.remove('view-catalog');
+    document.title = `${document.getElementById('problemTitle')!.textContent} · ProveCode`;
     window.scrollTo(0, 0);
   }
 
+  // Changes with every navigation, so slow lookups (random, next) can tell
+  // that the learner has since gone somewhere else.
+  let navigation = 0;
+
+  /** Open a problem as a new history entry, so Back returns to where the learner was. */
+  function openProblem(slug: string, listIndex = -1, summary?: ProblemSummary): void {
+    navigation++;
+    closeMenu();
+    const search = `?problem=${encodeURIComponent(slug)}`;
+    if (location.search !== search) history.pushState(null, '', search);
+    showWorkspace();
+    if (slug === requestedSlug && loaded) {
+      if (listIndex >= 0) problem.listIndex = listIndex;
+    } else if (slug === DEMO_SLUG) {
+      showDemoProblem();
+    } else {
+      loadLeetCodeProblem(slug, listIndex, summary);
+    }
+  }
+
   function route(): void {
+    navigation++;
+    drawer.close();
+    closeMenu();
     const slug = new URLSearchParams(location.search).get('problem');
     if (!slug) {
       abandonHunt();
@@ -465,10 +482,10 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('prevBtn')?.addEventListener('click', () => stepProblem(-1));
     document.getElementById('nextBtn')?.addEventListener('click', () => stepProblem(1));
     document.getElementById('shuffleBtn')?.addEventListener('click', async () => {
+      const from = navigation;
       try {
         const slug = await fetchRandomSlug();
-        history.pushState(null, '', `?problem=${encodeURIComponent(slug)}`);
-        loadLeetCodeProblem(slug, -1);
+        if (from === navigation) openProblem(slug);
       } catch (err) {
         showNotice(`Couldn't pick a random problem: ${(err as Error).message}`);
       }
@@ -476,11 +493,12 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   async function stepProblem(delta: number): Promise<void> {
-    if (delta < 0 && problem.listIndex === 0) return showDemoProblem();
+    if (delta < 0 && problem.listIndex === 0) return openProblem(DEMO_SLUG);
     if (delta < 0 && problem.listIndex < 0) return;
+    const from = navigation;
     try {
       const next = await drawer.neighbor(problem.listIndex, delta);
-      if (next) loadLeetCodeProblem(next.problem.slug, next.index, next.problem);
+      if (next && from === navigation) openProblem(next.problem.slug, next.index, next.problem);
     } catch (err) {
       showNotice(`Couldn't load the ${delta > 0 ? 'next' : 'previous'} problem: ${(err as Error).message}`);
     }
@@ -546,7 +564,7 @@ document.addEventListener('DOMContentLoaded', () => {
     } catch (err) {
       if (token !== loadToken) return;
       setHeader("Couldn't load problem", null, [], null);
-      renderLoadError((err as Error).message, () => loadLeetCodeProblem(slug, listIndex, summary), () => showDemoProblem());
+      renderLoadError((err as Error).message, () => loadLeetCodeProblem(slug, listIndex, summary), () => openProblem(DEMO_SLUG));
     }
   }
 
