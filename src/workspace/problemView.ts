@@ -1,7 +1,7 @@
 // ============================================================================
 // Rendering of the problem panels: header, description (demo template,
 // sanitized LeetCode HTML or a Premium lock), loading and error states,
-// problem hints, examples, the Testcase console and tab switching.
+// problem hints, examples and tab switching.
 // ============================================================================
 
 import DOMPurify from 'dompurify';
@@ -115,44 +115,6 @@ function renderExamples(cases: TestCase[]): void {
     block.appendChild(document.createTextNode(tc.expectedOutput));
     container.appendChild(block);
   });
-}
-
-/**
- * Testcase console: one chip per case.
- * @param namedInputs LeetCode inputs are "name = value" lines, one per parameter
- */
-export function renderTestcases(cases: TestCase[], namedInputs: boolean): void {
-  const chips = document.getElementById('caseChips');
-  const detail = document.getElementById('caseDetail');
-  if (!chips || !detail) return;
-  chips.replaceChildren();
-  detail.replaceChildren();
-  if (!cases.length) {
-    detail.appendChild(el('p', 'empty', 'No example testcases for this problem.'));
-    return;
-  }
-  const select = (index: number) => {
-    Array.from(chips.children).forEach((c, i) => c.classList.toggle('active', i === index));
-    const tc = cases[index];
-    const rows: HTMLElement[] = [];
-    if (namedInputs) {
-      tc.input.split('\n').forEach(line => {
-        const eq = line.indexOf(' = ');
-        rows.push(el('div', 'tc-label', eq > 0 ? `${line.slice(0, eq)} =` : 'Input'));
-        rows.push(el('code', 'tc-value', eq > 0 ? line.slice(eq + 3) : line));
-      });
-    } else {
-      rows.push(el('div', 'tc-label', 'arr ='), el('code', 'tc-value', tc.input));
-    }
-    rows.push(el('div', 'tc-label', 'Expected ='), el('code', 'tc-value', tc.expectedOutput || '—'));
-    detail.replaceChildren(...rows);
-  };
-  cases.forEach((_, i) => {
-    const chip = el('button', 'case-chip', `Case ${i + 1}`);
-    chip.addEventListener('click', () => select(i));
-    chips.appendChild(chip);
-  });
-  select(0);
 }
 
 /** Switch a tab group: 'tab' = problem panel, 'ctab' = console panel. */

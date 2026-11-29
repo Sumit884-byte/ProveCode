@@ -7,8 +7,15 @@ import type { ChallengeVerdict } from '../contracts';
 import { el, revealPanel } from '../ui/dom';
 import { activateTab } from './problemView';
 
-/** Show a short-lived message (status, errors) without logging it anywhere. */
+/** Tell screen readers, without moving focus. */
+export function announce(text: string): void {
+  document.getElementById('liveStatus')!.textContent = text;
+}
+
+/** Show a short-lived message (status, errors) without logging it anywhere. Replaces the last one. */
 export function showNotice(text: string): void {
+  document.querySelectorAll('.toast').forEach(old => old.remove());
+  announce(text);
   const toast = el('div', 'toast', text);
   document.body.appendChild(toast);
   setTimeout(() => toast.remove(), 5000);
@@ -38,6 +45,7 @@ export function showVerdict(title: string, verdict: ChallengeVerdict, feedback: 
       el('div', 'result-feedback', feedback)
     );
   }
+  announce(`${title}: ${verdict === 'PROVEN' ? 'Proven' : 'Not Yet'}. ${feedback}`);
   activateTab('ctab', 'result');
   revealPanel('.console-panel');
 }

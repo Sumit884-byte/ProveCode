@@ -14,10 +14,10 @@
 .run-error { background: rgba(239,71,67,0.1); color: #ff8a87; }
 .run-info { background: var(--panel-2); color: var(--muted); font-family: var(--font); font-size: 14px; }
 .case-chip { display: inline-flex; align-items: center; gap: 6px; }
-.case-dot { width: 6px; height: 6px; border-radius: 50%; }
-.case-dot.pass { background: var(--green); }
-.case-dot.fail { background: var(--red); }
-.case-dot.unknown { background: var(--faint); }
+.case-mark { font-size: 12px; font-weight: 700; }
+.case-mark.pass { color: var(--green); }
+.case-mark.fail { color: var(--red); }
+.case-mark.unknown { color: var(--faint); }
 .run-arg { margin-bottom: 8px; }
 .run-arg-name { color: var(--faint); font: 12px var(--font); margin-bottom: 4px; }
 .run-arg code { background: none; border: 0; padding: 0; }

@@ -16,9 +16,10 @@ import { ProblemDrawer } from "./workspace/problemDrawer";
 import { ActiveProblem, DEMO_PROBLEM, DEMO_SLUG, DEMO_STARTER_CODE, fromLeetCode, paramNames, starterCode, storageKey } from "./workspace/problem";
 import {
   activateTab, clearProblemPanels, renderDescription, renderLoadError, renderLoading, renderProblemHints,
-  renderTestcases, resetProblemPanels, setHeader, setupTabs
+  resetProblemPanels, setHeader, setupTabs
 } from "./workspace/problemView";
-import { showHint, showNotice, showVerdict } from "./workspace/feedback";
+import { announce, showHint, showNotice, showVerdict } from "./workspace/feedback";
+import { TestcasePanel } from "./workspace/testcases";
 import { renderSubmissions } from "./workspace/submissions";
 import { applyBugHuntCopy, bugHuntSeconds } from "./workspace/bugHuntTime";
 import { setupSplitters } from "./workspace/splitters";
@@ -227,6 +228,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const firestoreManager = new FirestoreSessionManager;
 
+  const testcases = new TestcasePanel();
+
   const drawer = new ProblemDrawer({
     demoTitle: DEMO_PROBLEM.title,
     onSelectDemo: () => openProblem(DEMO_SLUG),
@@ -352,8 +355,12 @@ document.addEventListener('DOMContentLoaded', () => {
     return loaded && problem === target && !document.body.classList.contains('view-catalog');
   }
 
-  async function runCode(): Promise<RunResult | null> {
+  /** @param withCustom also run the learner's own testcases (Run, not Submit) */
+  async function runCode(withCustom = false): Promise<RunResult | null> {
     if (running || !loaded || !isEnabled('code_runner')) return null;
+    const custom = withCustom ? testcases.casesToRun() : null;
+    if (withCustom && !custom) return null; // an invalid custom case is now shown
+    const { testCases, caseArgs, labels } = custom ?? { testCases: problem.testCases, caseArgs: problem.caseArgs, labels: [] };
     running = true;
     updateControls();
     runButton.classList.add('busy');
@@ -363,13 +370,19 @@ document.addEventListener('DOMContentLoaded', () => {
     activateTab('ctab', 'result');
     revealPanel('.console-panel');
     try {
-      const result = await runTests(language, editor.getValue(), target.meta, target.caseArgs, target.testCases,
+      const result = await runTests(language, editor.getValue(), target.meta, caseArgs, testCases,
         { allowedLanguages: getList('runnable_languages') });
-      if (isShowing(target)) renderRunResult(resultBody, result, paramNames(target), target.caseArgs);
+      if (isShowing(target)) {
+        renderRunResult(resultBody, result, paramNames(target), caseArgs, labels);
+        announce(`Test result: ${result.verdict}`);
+      }
       return result;
     } catch (err) {
       const failed: RunResult = { verdict: 'Runner Unavailable', cases: [], message: `The run couldn't finish: ${(err as Error).message}`, runtimeMs: null };
-      if (isShowing(target)) renderRunResult(resultBody, failed, paramNames(target), target.caseArgs);
+      if (isShowing(target)) {
+        renderRunResult(resultBody, failed, paramNames(target), caseArgs, labels);
+        announce(`Test result: ${failed.verdict}`);
+      }
       return failed;
     } finally {
       running = false;
@@ -378,7 +391,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  runButton.addEventListener('click', () => { runCode(); });
+  runButton.addEventListener('click', () => { runCode(true); });
 
   // Flag: code_runner hides Run when the runner is switched off
   const applyRunnerFlag = () => { runButton.hidden = !isEnabled('code_runner'); };
@@ -603,7 +616,7 @@ document.addEventListener('DOMContentLoaded', () => {
     renderProblemHints(detail ? detail.hints : []);
     resetProblemPanels();
     showSubmissions();
-    renderTestcases(next.testCases, !!detail);
+    testcases.show(next);
     activateTab('tab', 'description');
     activateTab('ctab', 'testcase');
 
