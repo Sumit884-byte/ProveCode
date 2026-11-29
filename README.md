@@ -34,6 +34,7 @@ Without the backend, the app still works, but Run reports that the code runner i
 | `npm test` | Unit and integration tests (Vitest). |
 | `npm run backend` / `backend:stop` | Start or stop the Piston code runner (Docker). |
 | `npm run flags:seed` | Create the feature flags in a Flagsmith project (see below). |
+| `npm run experiment:simulate` | Send clearly labelled simulated visits to the A/B test (see below). |
 
 ## Project structure
 
@@ -62,7 +63,8 @@ src/
   ui/                   Shared UI helpers: popover menu, DOM helpers
   styles/               Workspace CSS, imported in cascade order through styles/app.css
 
-scripts/                setup-piston.mjs (install runtimes), seed-flagsmith.mjs (create flags)
+scripts/                setup-piston.mjs (install runtimes), seed-flagsmith.mjs (create flags),
+                        simulate-experiment.mjs (simulated A/B test visits)
 docker-compose.yml      Piston code runner
 ```
 
@@ -147,6 +149,7 @@ All flags and their defaults are defined in [`src/flags/flags.json`](src/flags/f
 | `leetcode_catalog` | Kill switch for the LeetCode library (demo problem only) |
 | `hybrid_ai` | Kill switch for AI; its value is the cloud Gemini model |
 | `show_demo_button` | Show the Demo challenge button in the catalog sidebar (desktop) |
+| `bug_hunt_failing_case` | A/B test: show the failing test in the Bug Hunt (see [Experiment](#experiment-showing-the-failing-test)) |
 
 Flags are evaluated per learner. Flagsmith receives an anonymous id or, once someone signs in with Clerk, their Clerk user ID. Either way, it also gets the traits `proven_count`, `attempted_count` and `preferred_language`. This lets you use segments and percentage rollouts.
 
@@ -154,7 +157,56 @@ To connect Flagsmith (Cloud or self-hosted):
 
 1. Copy `.env.example` to `.env.local`.
 2. Set `VITE_FLAGSMITH_ENVIRONMENT_KEY`. Add `VITE_FLAGSMITH_API_URL` only if you self-host.
-3. Run `npm run flags:seed`, with `FLAGSMITH_ADMIN_API_KEY` and `FLAGSMITH_PROJECT_ID` set, to create the flags.
+3. Run `npm run flags:seed`, with `FLAGSMITH_ADMIN_API_KEY` and `FLAGSMITH_PROJECT_ID` set, to create the flags, except the multivariate `bug_hunt_failing_case` (see below).
+
+## Experiment: showing the failing test
+
+> **Status (Nov 30, 2026):** built, but not run. There are no results yet. The experiment code was written after the Toggle Wars deadline (8:00 PM IST on Nov 29, 2026).
+
+**Hypothesis:** showing learners the test that the injected bug breaks helps more of them complete the Bug Hunt.
+
+| | |
+|---|---|
+| Flag | `bug_hunt_failing_case` (multivariate, 50/50) |
+| `control` | The failing test stays hidden |
+| `failing_case` | The form shows the test's input, expected output and actual output |
+| Exposure | A Bug Hunt opens with a failing test available, whichever version is shown. Boss Rounds don't count. |
+| Primary metric | `bug_hunt_proven` (**Occurrence**, expected to increase): the share of exposed learners who get Proven in a Bug Hunt at least once |
+
+Flagsmith picks the version from the learner's ID, so it stays the same on every visit. Signing in changes that ID, so the learner may then get a different version and count as another person. A Bug Hunt already in progress keeps its version, and its result counts for the ID it started with. Hints work the same in both versions and can reveal the failing test in either, which could make the difference look smaller.
+
+Nothing is tracked unless the learner is in a running experiment. Exposure events include their Flagsmith ID and version; completion events include the ID. Either can also include the traits listed above. Neither includes their code or answers. The code is in [`failingCaseExperiment.ts`](src/workspace/failingCaseExperiment.ts) and `startExperiment()` in [`src/flags/index.ts`](src/flags/index.ts). If you self-host Flagsmith, also set `VITE_FLAGSMITH_EVENTS_URL`; without it, no experiment events are sent.
+
+### Set it up
+
+You need the [Flagsmith CLI](https://docs.flagsmith.com/integrating-with-flagsmith/CLI) v2 or later. Flagsmith Experimentation is in beta.
+
+1. Run `flagsmith login`, then `flagsmith init --project <project> --environment <environment key>`.
+2. In the environment's settings, open **Warehouse**, choose **Flagsmith** and enable it (Flagsmith Cloud only). For other options, see [Connect a warehouse](https://docs.flagsmith.com/experimentation/connect-a-warehouse).
+3. Create the flag. The variation must have a key, or its exposures won't be recorded:
+
+   ```sh
+   flagsmith feature create bug_hunt_failing_case --value control --enabled
+   flagsmith feature variant add bug_hunt_failing_case --value failing_case --key failing_case --weight 0
+   flagsmith feature get bug_hunt_failing_case --json
+   ```
+
+4. In the dashboard, create an **Occurrence** metric with the event name `bug_hunt_proven`, where higher is better.
+5. Create an experiment on the flag with the hypothesis above, a 100% rollout, an even split and that metric as the primary one, expected to increase. Launch it. This locks the flag's settings.
+
+### Simulated traffic
+
+`npm run experiment:simulate` sends **made-up visits** through the real Flagsmith SDK. Flagsmith assigns each visitor a version, but **you choose each version's success rate**. This only tests the setup: it can't show whether the failing test helps real learners. Label any results or screenshots as simulated, and include the success rates you chose.
+
+Use a separate Flagsmith environment, so simulated visits don't mix with real learners. Enable its warehouse and create the metric and experiment there too. The script refuses to use the app's key if it finds it in your shell or `.env` files. It can't see keys set only in Vercel, so check that one yourself.
+
+```sh
+export FLAGSMITH_SIMULATION_ENVIRONMENT_KEY=<client-side key of the simulation environment>
+# Shows the plan. Add --send to send the visits.
+npm run experiment:simulate -- --visitors 400 --control-rate 0.4 --failing-case-rate 0.5
+```
+
+These rates are examples, not findings. Choose yours before the run, and don't rerun it until you get a result you like. Simulated visitors have IDs starting with `simulated_` and the trait `simulated: true`.
 
 ## Bug injection
 
