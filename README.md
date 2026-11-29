@@ -88,6 +88,15 @@ All AI goes through [Firebase AI Logic](https://firebase.google.com/docs/ai-logi
 4. For builds, register the web app in App Check with **reCAPTCHA Enterprise**, and set `VITE_FIREBASE_RECAPTCHA_SITE_KEY`. Allow your site's domain for that key, but not `localhost`. Builds fail if they would include the debug token.
 5. For on-device AI, use a recent desktop version of Chrome (Firebase's docs say 139 or later) on a computer that supports Gemini Nano. Then use the download link in the Hints tab. If the model isn't available, check the [current Chrome requirements](https://firebase.google.com/docs/ai-logic/hybrid/web/get-started).
 
+## Deploying to Vercel
+
+`vercel.json` sets up the build, and the hosted version differs from the local one in two ways:
+
+- **Running code.** Vercel can't run Piston, so `VITE_RUNNER=browser` runs JavaScript and TypeScript in the learner's browser: in a worker, inside a sandboxed iframe with its own origin and no network access (`src/runner/browserRunner.ts`). Python isn't available. Results come from the learner's browser, so they can be faked there.
+- **LeetCode.** `api/leetcode.ts` forwards only the app's exact queries (`src/leetcode/queries.ts`). LeetCode has no official API: check its terms before making the site public, and expect that it may block the server. Turn off the `leetcode_catalog` flag to show only the demo.
+
+In the Vercel project, set `VITE_FLAGSMITH_ENVIRONMENT_KEY` and the `VITE_FIREBASE_*` values from `.env.example`, **except `VITE_FIREBASE_APPCHECK_DEBUG_TOKEN`**, which must never be used in a deployment. Then run `vercel --prod`. To avoid uploading uncommitted changes, deploy from a clean checkout. For cloud AI, also add the site's domain to the reCAPTCHA Enterprise key.
+
 ## Feature flags (Flagsmith)
 
 All flags and their defaults are defined in [`src/flags/flags.json`](src/flags/flags.json). Without a Flagsmith key, the app uses those defaults and never contacts Flagsmith.
@@ -112,5 +121,5 @@ To connect Flagsmith (Cloud or self-hosted):
 
 ## Notes
 
-- **LeetCode access.** LeetCode has no official API. The dev server proxies its GraphQL endpoint, so a production deployment needs a server-side proxy. LeetCode can change or rate-limit that endpoint at any time; `leetcode_catalog` is the kill switch if that happens.
+- **LeetCode access.** LeetCode has no official API. The dev server proxies its GraphQL endpoint, so a production deployment needs a server-side proxy (on Vercel, `api/leetcode.ts`). LeetCode can change or rate-limit that endpoint at any time; `leetcode_catalog` is the kill switch if that happens.
 - **Piston's privileges.** Piston runs in privileged mode so it can create its per-run sandboxes, and it listens only on localhost.
