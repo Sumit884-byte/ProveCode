@@ -12,7 +12,8 @@
     "test": "vitest run",
     "backend": "docker compose up -d && node scripts/setup-piston.mjs",
     "backend:stop": "docker compose down",
-    "flags:seed": "node scripts/seed-flagsmith.mjs"
+    "flags:seed": "node scripts/seed-flagsmith.mjs",
+    "experiment:simulate": "node scripts/simulate-experiment.mjs"
   },
   "devDependencies": {
     "typescript": "^5.9.3",
