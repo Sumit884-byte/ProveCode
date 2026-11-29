@@ -11,7 +11,7 @@
 // ============================================================================
 
 import type { Clerk } from '@clerk/clerk-js';
-import flagsmith from 'flagsmith';
+import flagsmith from '@flagsmith/flagsmith';
 import { progressStats, progressStatus, recordProgress, onProgressChange } from '../learner/progress';
 import { loadSubmissions } from '../learner/submissions';
 import type { Traits } from '../flags';

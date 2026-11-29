@@ -9,7 +9,7 @@
 // `npm run flags:seed` creates these flags in a Flagsmith project.
 // ============================================================================
 
-import flagsmith from 'flagsmith';
+import flagsmith from '@flagsmith/flagsmith';
 // Definitions live in flags.json so `npm run flags:seed` can read them too.
 import FLAG_DEFINITIONS from './flags.json';
 
