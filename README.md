@@ -161,7 +161,14 @@ To connect Flagsmith (Cloud or self-hosted):
 
 ## Experiment: showing the failing test
 
-> **Status (Nov 30, 2026):** built, but not run. There are no results yet. The experiment code was written after the Toggle Wars deadline (8:00 PM IST on Nov 29, 2026).
+> **Status (Nov 30, 2026):** run once, with **simulated traffic only**. No real learners took part. The experiment was built and run after the Toggle Wars deadline (8:00 PM IST on Nov 29, 2026).
+>
+> | Version | Success rate we set | Visitors | Got Proven |
+> |---|---|---|---|
+> | `control` | 40% | 207 | 94 (45.4%) |
+> | `failing_case` | 50% | 193 | 97 (50.3%) |
+>
+> Flagsmith reported a 10.7% relative lift for `failing_case`, with a 95% interval of −12.1% to +33.4% and an 82.1% chance to win (results as of 01:27 AM IST). The interval includes zero, so **there is no clear winner**. We chose the success rates, so this only shows that the setup works. It says nothing about whether the failing test helps real learners.
 
 **Hypothesis:** showing learners the test that the injected bug breaks helps more of them complete the Bug Hunt.
 
