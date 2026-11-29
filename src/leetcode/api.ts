@@ -1,11 +1,12 @@
 // ============================================================================
 // LeetCode problem source
-// Uses LeetCode's (unofficial) GraphQL endpoint via the Vite proxy at
-// /api/leetcode (see vite.config.ts). Read-only, no auth: free problems only.
+// Uses LeetCode's (unofficial) GraphQL endpoint via /api/leetcode: the Vite
+// proxy locally (vite.config.ts), or api/leetcode.ts on Vercel. Read-only, no auth: free problems only.
 // ============================================================================
 
 import { SupportedLanguage, TestCase } from "../contracts";
 import { AnswerRules, answerRules } from "./answerRules";
+import { DAILY_QUERY, DETAIL_QUERY, LIST_QUERY, RANDOM_QUERY, countsQuery } from "./queries";
 
 const ENDPOINT = "/api/leetcode";
 
@@ -97,27 +98,6 @@ async function gql<T>(query: string, variables: Record<string, unknown>): Promis
   if (json.errors?.length) throw new Error(json.errors[0].message ?? "LeetCode returned an error");
   return json.data as T;
 }
-
-const LIST_QUERY = `
-query problemList($categorySlug: String, $skip: Int, $limit: Int, $filters: QuestionListFilterInput) {
-  questionList(categorySlug: $categorySlug, limit: $limit, skip: $skip, filters: $filters) {
-    totalNum
-    data {
-      questionFrontendId title titleSlug difficulty isPaidOnly acRate
-      topicTags { name }
-    }
-  }
-}`;
-
-const DETAIL_QUERY = `
-query problem($titleSlug: String!) {
-  question(titleSlug: $titleSlug) {
-    questionFrontendId title titleSlug difficulty isPaidOnly acRate
-    content exampleTestcases metaData hints
-    topicTags { name }
-    codeSnippets { langSlug code }
-  }
-}`;
 
 function toSummary(q: any): ProblemSummary {
   return {
@@ -257,26 +237,18 @@ export function fetchCounts(sets: Record<string, ProblemFilters>): Promise<Recor
   let cached = countCache.get(key);
   if (!cached) {
     const names = Object.keys(sets);
-    const vars = names.map((_, i) => `$c${i}: String, $f${i}: QuestionListFilterInput`).join(", ");
-    const fields = names.map((_, i) =>
-      `n${i}: questionList(categorySlug: $c${i}, limit: 1, skip: 0, filters: $f${i}) { totalNum }`).join("\n");
     const variables: Record<string, unknown> = {};
     names.forEach((name, i) => {
       variables[`c${i}`] = sets[name].category ?? "";
       variables[`f${i}`] = toFilterInput(sets[name]);
     });
-    cached = gql<Record<string, { totalNum: number }>>(`query counts(${vars}) {\n${fields}\n}`, variables)
+    cached = gql<Record<string, { totalNum: number }>>(countsQuery(names.length), variables)
       .then(data => Object.fromEntries(names.map((name, i) => [name, data[`n${i}`].totalNum])));
     countCache.set(key, cached);
     cached.catch(() => countCache.delete(key));
   }
   return cached;
 }
-
-const RANDOM_QUERY = `
-query random($categorySlug: String, $filters: QuestionListFilterInput) {
-  randomQuestion(categorySlug: $categorySlug, filters: $filters) { titleSlug }
-}`;
 
 /** Slug of a random problem matching the filters. */
 export async function fetchRandomSlug(f: ProblemFilters = {}): Promise<string> {
@@ -297,7 +269,7 @@ export interface DailyChallenge {
 /** Today's daily challenge problem. */
 export async function fetchDaily(): Promise<DailyChallenge> {
   const data = await gql<{ activeDailyCodingChallengeQuestion: any }>(
-    `{ activeDailyCodingChallengeQuestion { date question { questionFrontendId title titleSlug difficulty } } }`, {});
+    DAILY_QUERY, {});
   const d = data.activeDailyCodingChallengeQuestion;
   return {
     date: d.date,
