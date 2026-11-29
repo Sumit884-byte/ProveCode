@@ -40,6 +40,8 @@ export function renderRunResult(container: HTMLElement, result: RunResult, param
   // A crash in one case: LeetCode shows the error above the case details
   if (result.verdict === 'Runtime Error' && result.message) nodes.push(el('pre', 'run-error', result.message));
 
+  if (result.verdict === 'Finished' && result.message) nodes.push(el('pre', 'run-info', result.message));
+
   const chips = el('div', 'case-chips');
   const detail = el('div', 'run-detail');
   const select = (index: number) => {
@@ -65,7 +67,7 @@ export function renderRunResult(container: HTMLElement, result: RunResult, param
   result.cases.forEach((c, i) => {
     const chip = el('button', 'case-chip');
     // A symbol and a spoken status as well as a color
-    const [state, symbol, spoken] = c.passed === true ? ['pass', '✓', 'passed'] : c.passed === false ? ['fail', '✗', 'failed'] : ['unknown', '•', 'not checked'];
+    const [state, symbol, spoken] = c.passed === true ? ['pass', '✓', 'passed'] : c.passed === false ? ['fail', '✗', 'failed'] : c.uncertain ? ['unknown', '?', "couldn't be checked"] : ['unknown', '•', 'not checked'];
     const mark = el('span', `case-mark ${state}`, symbol);
     mark.setAttribute('aria-hidden', 'true');
     chip.append(mark, document.createTextNode(labels[i] ?? `Case ${i + 1}`), el('span', 'sr-only', `, ${spoken}`));

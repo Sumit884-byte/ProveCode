@@ -135,7 +135,9 @@ const JS_DRIVER = `
         const args = raw.map((s, j) => __in(__meta.params[j].type, JSON.parse(s)));
         const r = fn(...args);
         output = __meta.output
-          ? __out(__meta.params[__meta.output.paramindex].type, args[__meta.output.paramindex])
+          ? __out(__meta.params[__meta.output.paramindex].type, __meta.output.size === 'ret'
+            ? (Number.isInteger(r) && r >= 0 && r <= args[__meta.output.paramindex].length ? args[__meta.output.paramindex].slice(0, r) : r)
+            : args[__meta.output.paramindex])
           : __out(__meta.return.type, r);
       }
       __results.push({ ok: true, output: JSON.stringify(output === undefined ? null : output), stdout, ms: Date.now() - t0 });
@@ -253,6 +255,8 @@ def __pc_main():
                 if meta.get("output"):
                     k = meta["output"]["paramindex"]
                     output = conv_out(params[k]["type"], args[k])
+                    if meta["output"].get("size") == "ret":
+                        output = output[:r] if type(r) is int and 0 <= r <= len(output) else r
                 else:
                     output = conv_out(meta["return"]["type"], r)
             results.append({"ok": True, "output": json.dumps(output, separators=(",", ":")), "stdout": buf.getvalue(), "ms": round((time.perf_counter() - t0) * 1000)})
