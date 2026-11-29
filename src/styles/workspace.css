@@ -1,5 +1,8 @@
 /* Workspace layout, panels, tabs and the description panel */
 
+/* Problem / Code / Tests switch (stacked layout only) */
+.view-switch, body.view-catalog .view-switch { display: none; }
+
 /* ---------- Workspace ---------- */
 /* The splitters fill the gaps between panels. Their sizes come from
    workspace/splitters.ts; clamp() keeps both sides usable. */

@@ -17,7 +17,7 @@
   details.hint-item summary { padding: 4px 0; }
 }
 
-/* Tablet & phone: one scrolling column */
+/* Tablet & phone: one view at a time */
 @media (max-width: 900px) {
   html, body { height: auto; }
   body { overflow: auto; min-height: 100%; }
@@ -27,13 +27,25 @@
   .col-right { gap: 8px; }
   .splitter { display: none; }
   .panel-body { overflow: visible; }
-  .code-panel { flex: none; height: 62vh; min-height: 340px; }
+  body:not(.view-catalog) .view-switch {
+    display: flex; gap: 4px; position: sticky; top: 48px; z-index: 890;
+    padding: 4px 8px 8px; background: var(--bg);
+  }
+  .view-switch button {
+    flex: 1; min-height: 40px; border-radius: 8px; color: var(--muted); background: var(--panel);
+    font-weight: 500;
+  }
+  .view-switch button[aria-pressed="true"] { color: var(--text); background: var(--panel-2); box-shadow: inset 0 -2px var(--blue); }
+  .workspace[data-view="problem"] .col-right,
+  .workspace:not([data-view="problem"]) .col-left,
+  .workspace[data-view="code"] .console-panel,
+  .workspace[data-view="tests"] .code-panel { display: none; }
+  .code-panel { flex: none; height: calc(100vh - 112px); height: calc(100dvh - 112px); min-height: 340px; }
   .console-panel { flex: none; }
   /* Room for the code and the whole form */
-  .code-panel.has-challenge { height: auto; }
+  .code-panel.has-challenge { height: auto; min-height: 0; }
   .code-panel.has-challenge #editor { flex: none; height: 260px; }
   .code-panel .challenge { max-height: none; }
-  .panel { scroll-margin-top: 60px; }
   .pl-drawer { width: 100vw; border-right: 0; }
 }
 
@@ -51,11 +63,12 @@
   .action.hint .action-label, .action.run .action-label { display: none; }
   #shuffleBtn { display: none; }
   .avatar { margin-left: 0; }
+  body:not(.view-catalog) .view-switch { top: 52px; padding: 2px 6px 6px; }
   .workspace { padding: 0 6px 6px; gap: 6px; }
   .panel-body { padding: 14px 14px 20px; }
   h1.problem-title { font-size: 20px; line-height: 28px; }
   .tab + .tab::before { margin-right: 4px; }
-  .bug-hunt-timer { top: 60px !important; right: 10px !important; }
+  .bug-hunt-timer { top: 106px !important; right: 14px !important; }
   .toast { top: auto; bottom: 16px; width: calc(100% - 24px); }
 }
 

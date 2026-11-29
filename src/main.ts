@@ -22,8 +22,8 @@ import { announce, showHint, showNotice, showVerdict } from "./workspace/feedbac
 import { TestcasePanel } from "./workspace/testcases";
 import { renderSubmissions } from "./workspace/submissions";
 import { applyBugHuntCopy, bugHuntSeconds } from "./workspace/bugHuntTime";
+import { resetViews, setupViews, showView } from "./workspace/views";
 import { setupSplitters } from "./workspace/splitters";
-import { revealPanel } from "./ui/dom";
 import { closeMenu } from "./ui/menu";
 
 // LeetCode problem source
@@ -177,7 +177,7 @@ document.addEventListener('DOMContentLoaded', () => {
       saveDraft(storageKey(problem), submission.language, submission.code);
       switchLanguage(submission.language);
       document.querySelector('#langBtn span')!.textContent = LANGUAGE_LABELS[submission.language];
-      revealPanel('.code-panel');
+      showView('code', true);
     });
   }
 
@@ -251,6 +251,7 @@ document.addEventListener('DOMContentLoaded', () => {
   setupProblemNavigation();
   setupTabs();
   setupSplitters();
+  setupViews();
   updateControls();
   const avatar = document.getElementById('avatar');
   if (avatar) avatar.title = userId;
@@ -381,7 +382,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const resultBody = document.getElementById('resultBody')!;
     renderPending(resultBody);
     activateTab('ctab', 'result');
-    revealPanel('.console-panel');
+    showView('tests', true);
     try {
       const result = await runTests(language, code, target.meta, caseArgs, testCases,
         { allowedLanguages: getList('runnable_languages') });
@@ -516,7 +517,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // Start the Bug Hunt (bring the code into view in the stacked layout)
-    revealPanel('.code-panel');
+    showView('code', true);
     showBugHunt(bugResponse.mutation, target, bugRequest.language, onVerdict('Bug Hunt'));
   }
 
@@ -650,6 +651,7 @@ document.addEventListener('DOMContentLoaded', () => {
     activateTab('ctab', 'testcase');
 
     showCode();
+    resetViews();
     setProblemUrl(detail ? detail.slug : null);
     drawer.setActive(detail ? detail.slug : null);
     updateControls();
@@ -725,7 +727,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (answer.line === mutation.brokenLine && isEnabled('code_runner')) {
         renderPending(document.getElementById('resultBody')!, 'Testing your fix…');
         activateTab('ctab', 'result');
-        revealPanel('.console-panel');
+        showView('tests', true);
         const lines = mutation.mutatedCode.split('\n');
         lines[answer.line - 1] = answer.fix;
         const result = await runTests(lang, lines.join('\n'), target.meta, target.caseArgs, target.testCases,
@@ -793,7 +795,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!isShowing(target)) return;
 
     boss = true;
-    revealPanel('.code-panel');
+    showView('code', true);
     challengePanel.showBoss(challenge.question, challenge.input, async userAnswer => {
       endBoss();
       const grade = await grader.gradeBossRoundAnswer({

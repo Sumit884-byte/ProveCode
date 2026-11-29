@@ -10,8 +10,3 @@ export function el(tag: string, className?: string, text?: string): HTMLElement 
 export function isStackedLayout(): boolean {
   return window.matchMedia('(max-width: 900px)').matches;
 }
-
-/** Scroll a workspace panel into view in the stacked layout. */
-export function revealPanel(selector: string): void {
-  if (isStackedLayout()) document.querySelector(selector)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-}

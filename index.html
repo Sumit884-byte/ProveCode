@@ -52,7 +52,12 @@
   </header>
 
   <!-- ======================= Workspace ======================= -->
-  <main class="workspace">
+  <nav class="view-switch" aria-label="Workspace views">
+    <button data-view="problem" aria-pressed="true">Problem</button>
+    <button data-view="code" aria-pressed="false">Code</button>
+    <button data-view="tests" aria-pressed="false">Tests</button>
+  </nav>
+  <main class="workspace" data-view="problem">
     <!-- Left: problem -->
     <div class="col-left" id="problemColumn">
       <section class="panel">

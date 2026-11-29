@@ -4,8 +4,9 @@
 // ============================================================================
 
 import type { ChallengeVerdict } from '../contracts';
-import { el, revealPanel } from '../ui/dom';
+import { el } from '../ui/dom';
 import { activateTab } from './problemView';
+import { showView } from './views';
 
 /** Tell screen readers, without moving focus. */
 export function announce(text: string): void {
@@ -54,5 +55,5 @@ export function showVerdict(title: string, verdict: ChallengeVerdict, feedback: 
   }
   announce(`${title}: ${verdict === 'PROVEN' ? 'Proven' : 'Not Yet'}. ${feedback}`);
   activateTab('ctab', 'result');
-  revealPanel('.console-panel');
+  showView('tests', true);
 }

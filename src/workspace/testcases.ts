@@ -10,6 +10,7 @@ import { validateCase } from '../runner/validateInput';
 import { el } from '../ui/dom';
 import { ActiveProblem, paramNames, storageKey } from './problem';
 import { activateTab } from './problemView';
+import { showView } from './views';
 
 const MAX_CUSTOM = 5;
 
@@ -45,6 +46,7 @@ export class TestcasePanel {
       this.selected = problem.testCases.length + bad;
       this.render();
       activateTab('ctab', 'testcase');
+      showView('tests', true);
       this.detail.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
       return null;
     }
