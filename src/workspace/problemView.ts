@@ -88,6 +88,7 @@ export function renderProblemHints(hints: string[]): void {
 
 /** Clear everything tied to a problem (while another loads, or after it fails to). */
 export function clearProblemPanels(): void {
+  document.getElementById('submissionList')!.replaceChildren(el('p', 'empty', 'No problem loaded.'));
   renderProblemHints([]);
   resetProblemPanels();
   document.getElementById('caseChips')!.replaceChildren();
@@ -98,8 +99,6 @@ export function clearProblemPanels(): void {
 export function resetProblemPanels(): void {
   document.getElementById('hintList')!.replaceChildren(
     el('p', 'empty', 'No hints yet. Use the Hint button in the top bar.'));
-  document.getElementById('submissionList')!.replaceChildren(
-    el('p', 'empty', 'No submissions yet.'));
   document.getElementById('resultBody')!.replaceChildren(
     el('p', 'empty', 'Run your code to see results here.'));
 }

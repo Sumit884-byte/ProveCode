@@ -1,6 +1,6 @@
 // ============================================================================
 // Learner feedback: hints (toast + Hints tab) and Bug Hunt / Boss Round
-// verdicts (Test Result panel + Submissions tab).
+// verdicts (Test Result panel).
 // ============================================================================
 
 import type { ChallengeVerdict } from '../contracts';
@@ -28,7 +28,7 @@ export function showHint(hintText: string): void {
   }
 }
 
-/** Show a challenge verdict in Test Result and log it under Submissions. */
+/** Show a challenge verdict in Test Result. */
 export function showVerdict(title: string, verdict: ChallengeVerdict, feedback: string, meta: string): void {
   const body = document.getElementById('resultBody');
   if (body) {
@@ -40,13 +40,4 @@ export function showVerdict(title: string, verdict: ChallengeVerdict, feedback: 
   }
   activateTab('ctab', 'result');
   revealPanel('.console-panel');
-
-  const list = document.getElementById('submissionList');
-  if (list) {
-    list.querySelector('.empty')?.remove();
-    const item = el('div', 'hint-item');
-    item.appendChild(el('div', 'hint-meta', `${new Date().toLocaleTimeString()} · ${title}`));
-    item.appendChild(el('div', `result-verdict ${verdict}`, verdict === 'PROVEN' ? 'Proven' : 'Not Yet'));
-    list.prepend(item);
-  }
 }

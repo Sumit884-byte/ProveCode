@@ -19,6 +19,7 @@ import {
   renderTestcases, resetProblemPanels, setHeader, setupTabs
 } from "./workspace/problemView";
 import { showHint, showNotice, showVerdict } from "./workspace/feedback";
+import { renderSubmissions } from "./workspace/submissions";
 import { applyBugHuntCopy, bugHuntSeconds } from "./workspace/bugHuntTime";
 import { setupSplitters } from "./workspace/splitters";
 import { revealPanel } from "./ui/dom";
@@ -38,6 +39,7 @@ import { CatalogPage } from "./catalog/catalogPage";
 // Learner progress, identity and feature flags (Flagsmith)
 import { onProgressChange, recordProgress } from "./learner/progress";
 import { loadDraft, loadLanguage, saveDraft, saveLanguage } from "./learner/drafts";
+import { Submission, loadSubmissions, recordSubmission } from "./learner/submissions";
 import { learnerId, learnerTraits } from "./learner/identity";
 import { getList, initFlags, isEnabled, onFlagsChange, setTraits } from "./flags";
 
@@ -164,6 +166,23 @@ document.addEventListener('DOMContentLoaded', () => {
     const saved = saveDraft(storageKey(problem), language, code === starterCode(problem, language) ? null : code);
     saveState.textContent = saved ? 'Saved in this browser' : "Couldn't save your code in this browser";
   });
+
+  /** Submissions tab for the problem on screen. */
+  function showSubmissions(): void {
+    renderSubmissions(loadSubmissions(storageKey(problem)), submission => {
+      if (!loaded || submitting || hunt) {
+        showNotice('You can restore code once the current submission or Bug Hunt is over.');
+        return;
+      }
+      const current = loadDraft(storageKey(problem), submission.language);
+      if (current !== null && current !== submission.code
+        && !confirm(`Replace your current ${LANGUAGE_LABELS[submission.language]} code with this submission?`)) return;
+      saveDraft(storageKey(problem), submission.language, submission.code);
+      switchLanguage(submission.language);
+      document.querySelector('#langBtn span')!.textContent = LANGUAGE_LABELS[submission.language];
+      revealPanel('.code-panel');
+    });
+  }
 
   /** Say up front when this problem can't be run in this language. */
   function updateCodeNote(): void {
@@ -396,13 +415,20 @@ document.addEventListener('DOMContentLoaded', () => {
     const progressKey = storageKey(problem);
     const progressTitle = problem.title;
     const progressDifficulty = problem.difficulty;
-    const onVerdict = (verdict: ChallengeVerdict) => {
+    const target = problem;
+    const submitted = { language, code };
+    const record = (kind: string, verdict: string, passed: boolean) => {
+      const entry: Submission = { at: Date.now(), kind, verdict, passed, ...submitted };
+      if (!recordSubmission(progressKey, entry)) showNotice("This submission couldn't be saved in this browser.");
+      if (isShowing(target)) showSubmissions();
+    };
+    const onVerdict = (kind: string) => (verdict: ChallengeVerdict) => {
+      record(kind, verdict === 'PROVEN' ? 'Proven' : 'Not Yet', verdict === 'PROVEN');
       if (verdict === 'PROVEN') recordProgress(progressKey, progressTitle, progressDifficulty, 'proven');
     };
 
     // Only accepted code goes on to the Bug Hunt, so run the tests first
     // (unless the code_runner flag has the runner switched off).
-    const target = problem;
     if (isEnabled('code_runner')) {
       const testRun = await runCode();
       if (!testRun) return;
@@ -412,6 +438,8 @@ document.addEventListener('DOMContentLoaded', () => {
         return;
       }
       recordProgress(progressKey, progressTitle, progressDifficulty, 'attempted');
+      record('Tests', testRun.verdict, testRun.verdict === 'Accepted');
+      if (testRun.verdict !== 'Accepted') telemetry.recordFailedSubmission();
       if (testRun.verdict !== 'Accepted' || !isShowing(target)) return;
     } else {
       recordProgress(progressKey, progressTitle, progressDifficulty, 'attempted');
@@ -467,13 +495,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
       const bossChallenge = await aiLogic.generateBossRoundChallenge(bossRequest);
       if (!isShowing(target)) return;
-      showBossRound(bossChallenge, editor, onVerdict);
+      showBossRound(bossChallenge, editor, onVerdict('Boss Round'));
       return;
     }
 
     // Start the Bug Hunt loop (bring the code into view in the stacked layout)
     revealPanel('.code-panel');
-    showBugHunt(bugResponse.mutation, editor, sessionId, problem.id, language, onVerdict);
+    showBugHunt(bugResponse.mutation, editor, sessionId, problem.id, language, onVerdict('Bug Hunt'));
   }
 
   // ============================================================================
@@ -574,6 +602,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     renderProblemHints(detail ? detail.hints : []);
     resetProblemPanels();
+    showSubmissions();
     renderTestcases(next.testCases, !!detail);
     activateTab('tab', 'description');
     activateTab('ctab', 'testcase');
