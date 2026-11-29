@@ -7,3 +7,4 @@ dist/
 backend/piston-packages/
 .env.local
 .env.*.local
+demo/
