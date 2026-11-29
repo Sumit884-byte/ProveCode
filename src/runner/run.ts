@@ -1,11 +1,13 @@
 // ============================================================================
-// Run the learner's code against testcases on the Piston backend
-// (proxied at /api/run; start it with `npm run backend`).
+// Run the learner's code against testcases on the Piston backend (proxied at
+// /api/run; start it with `npm run backend`), or in the browser in hosted
+// builds (browserRunner.ts).
 // ============================================================================
 
 import type { SupportedLanguage, TestCase } from "../contracts";
 import type { ProblemMeta } from "../leetcode/api";
-import { HarnessProgram, RESULT_MARKER, buildProgram, unsupportedReason } from "./harness";
+import { runInBrowser } from "./browserRunner";
+import { HarnessProgram, RESULT_MARKER, USES_BROWSER_RUNNER, buildProgram, unsupportedReason } from "./harness";
 import { compileTypeScript } from "./typescript";
 
 export type RunVerdict =
@@ -62,6 +64,15 @@ export async function runTests(
     source = compiled.js;
   }
   const program = buildProgram(language, source);
+  const stdin = JSON.stringify({ meta, cases: caseArgs });
+  if (USES_BROWSER_RUNNER) {
+    try {
+      return judge(await runInBrowser(program.source, stdin, RUN_TIMEOUT_MS), program, meta, testCases);
+    } catch (err) {
+      return blank("Runner Unavailable", (err as Error).message);
+    }
+  }
+
   let response: Response;
   try {
     response = await fetch("/api/run", {
@@ -71,7 +82,7 @@ export async function runTests(
         language: program.language,
         version: "*",
         files: [{ name: program.fileName, content: program.source }],
-        stdin: JSON.stringify({ meta, cases: caseArgs }),
+        stdin,
         run_timeout: RUN_TIMEOUT_MS,
         compile_timeout: 10000
       })
@@ -90,7 +101,15 @@ export async function runTests(
   if (body.compile && body.compile.code !== 0) {
     return blank("Compile Error", cleanup(body.compile.stderr || body.compile.stdout || body.compile.output, program));
   }
-  const run = body.run ?? {};
+  return judge(body.run ?? {}, program, meta, testCases);
+}
+
+/** Turn a finished run, from Piston or the browser, into a verdict. */
+function judge(
+  run: { stdout?: string; stderr?: string; status?: string | null; message?: string },
+  program: HarnessProgram, meta: ProblemMeta | null, testCases: TestCase[]
+): RunResult {
+  const blank = (verdict: RunVerdict, message: string): RunResult => ({ verdict, cases: [], message, runtimeMs: null });
   const stdout: string = run.stdout ?? "";
   const markerAt = stdout.lastIndexOf(RESULT_MARKER);
 
