@@ -46,7 +46,7 @@ import {
 } from "./person1";
 
 // Person 2 imports
-import { BugInjectionEngine } from "./person2";
+import { BugInjectionEngine, MutationVerifier } from "./person2";
 
 // Person 3 imports
 import {
@@ -72,7 +72,6 @@ import {
 
 // Mock objects from mocks directory
 import {
-  mockGenerateBugResponse,
   mockSolveSessionDocument
 } from "./mocks/mocks";
 
@@ -294,8 +293,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     telemetry.recordAcceptance();
 
-    // Generate bug using Person 2's engine. The built-in demo keeps the
-    // Day 1 mock; LeetCode problems run the real engine on the user's code.
+    // Inject a bug into the learner's own code with Person 2's engine. With
+    // the runner available, each candidate is really run and only used if it
+    // breaks a test; if none does, it's a Boss Round.
     const bugRequest: GenerateBugRequest = {
       sessionId,
       problemId: problem.id,
@@ -304,31 +304,30 @@ document.addEventListener('DOMContentLoaded', () => {
       testCases: problem.testCases
     };
 
-    let bugResponse: GenerateBugResponse = mockGenerateBugResponse;
-    if (problem.leetcode) {
-      try {
-        bugResponse = await new BugInjectionEngine(language, bugRequest.testCases)
-          .generateBug(code, sessionId, problem.id);
-      } catch (err) {
-        console.warn('Bug injection failed, falling back to Boss Round', err);
-        bugResponse = { success: false, fallbackRequired: true };
-      }
-    }
+    const verifier: MutationVerifier | undefined = isEnabled('code_runner') && isEnabled('verify_mutations')
+      ? async mutatedCode => {
+          const mutant = await runTests(bugRequest.language, mutatedCode, target.meta, target.caseArgs, target.testCases,
+            { allowedLanguages: getList('runnable_languages') });
+          const breaksATest = mutant.verdict === 'Wrong Answer' || mutant.verdict === 'Runtime Error' || mutant.verdict === 'Time Limit Exceeded';
+          const failed = mutant.cases.find(c => c.passed === false);
+          return {
+            allPassed: !breaksATest,
+            failingTestCase: breaksATest
+              ? { input: failed?.input ?? '', expectedOutput: failed?.expected ?? '', actualOutput: failed?.output ?? mutant.verdict }
+              : null
+          };
+        }
+      : undefined;
 
-    // The engine only simulates whether its mutation breaks a test. When the
-    // runner is available, check for real: a mutant that still passes (or no
-    // longer compiles) isn't a fair logic bug to hunt, so use the Boss Round.
-    if (target.leetcode && bugResponse.mutation && isEnabled('code_runner') && isEnabled('verify_mutations')) {
-      const mutant = await runTests(language, bugResponse.mutation.mutatedCode, target.meta, target.caseArgs, target.testCases,
-        { allowedLanguages: getList('runnable_languages') });
-      const breaksATest = mutant.verdict === 'Wrong Answer' || mutant.verdict === 'Runtime Error' || mutant.verdict === 'Time Limit Exceeded';
-      const unverifiable = mutant.verdict === 'Not Supported' || mutant.verdict === 'Runner Unavailable';
-      if (!breaksATest && !unverifiable) {
-        console.log(`Mutation ${bugResponse.mutation.ruleApplied} gives ${mutant.verdict}, not a failing test; using the Boss Round`);
-        bugResponse = { success: true, fallbackRequired: true };
-      }
-      if (problem !== target) return;
+    let bugResponse: GenerateBugResponse;
+    try {
+      bugResponse = await new BugInjectionEngine(bugRequest.language, bugRequest.testCases, verifier)
+        .generateBug(code, sessionId, bugRequest.problemId);
+    } catch (err) {
+      console.warn('Bug injection failed, falling back to Boss Round', err);
+      bugResponse = { success: false, fallbackRequired: true };
     }
+    if (problem !== target) return;
 
     if (bugResponse.fallbackRequired || !bugResponse.mutation) {
       console.log('Fallback required - triggering Boss Round');
