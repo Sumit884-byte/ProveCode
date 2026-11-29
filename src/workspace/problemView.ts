@@ -133,7 +133,8 @@ function selectTab(tab: HTMLElement, selected: boolean): void {
   tab.tabIndex = selected ? 0 : -1; // one Tab stop per group; arrow keys move within it
 }
 
-export function setupTabs(): void {
+/** @param onProblemTab called when the learner opens a tab in the problem panel */
+export function setupTabs(onProblemTab: (name: string) => void): void {
   for (const attr of ['tab', 'ctab'] as const) {
     const tabs = Array.from(document.querySelectorAll<HTMLElement>(`[data-${attr}]`));
     tabs.forEach((tab, i) => {
@@ -147,7 +148,11 @@ export function setupTabs(): void {
       page.setAttribute('aria-labelledby', tab.id);
       selectTab(tab, tab.classList.contains('active'));
 
-      tab.addEventListener('click', () => activateTab(attr, name));
+      const open = (tabName: string) => {
+        activateTab(attr, tabName);
+        if (attr === 'tab') onProblemTab(tabName);
+      };
+      tab.addEventListener('click', () => open(name));
       tab.addEventListener('keydown', e => {
         const target = e.key === 'ArrowRight' ? (i + 1) % tabs.length
           : e.key === 'ArrowLeft' ? (i - 1 + tabs.length) % tabs.length
@@ -155,7 +160,7 @@ export function setupTabs(): void {
           : e.key === 'End' ? tabs.length - 1 : -1;
         if (target < 0) return;
         e.preventDefault();
-        activateTab(attr, tabs[target].dataset[attr]!);
+        open(tabs[target].dataset[attr]!);
         tabs[target].focus();
       });
     });

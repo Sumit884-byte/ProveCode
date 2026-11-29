@@ -249,7 +249,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
   createLanguagePicker(document.getElementById('langSlot') ?? document.body, () => language, switchLanguage);
   setupProblemNavigation();
-  setupTabs();
+  setupTabs(name => {
+    const url = new URL(location.href);
+    if (name === 'description') url.searchParams.delete('tab');
+    else url.searchParams.set('tab', name);
+    history.replaceState(null, '', url);
+  });
   setupSplitters();
   setupViews();
   updateControls();
@@ -293,16 +298,24 @@ document.addEventListener('DOMContentLoaded', () => {
   function openProblem(slug: string, listIndex = -1, summary?: ProblemSummary): void {
     navigation++;
     closeMenu();
-    const search = `?problem=${encodeURIComponent(slug)}`;
-    if (location.search !== search) history.pushState(null, '', search);
+    if (new URLSearchParams(location.search).get('problem') !== slug) {
+      history.pushState(null, '', `?problem=${encodeURIComponent(slug)}`);
+    }
     showWorkspace();
     if (slug === requestedSlug && loaded) {
       if (listIndex >= 0) problem.listIndex = listIndex;
+      activateTab('tab', tabFromUrl());
     } else if (slug === DEMO_SLUG) {
       showDemoProblem();
     } else {
       loadLeetCodeProblem(slug, listIndex, summary);
     }
+  }
+
+  /** Problem panel tab from the URL (?tab=hints or ?tab=submissions). */
+  function tabFromUrl(): string {
+    const tab = new URLSearchParams(location.search).get('tab') ?? '';
+    return ['hints', 'submissions'].includes(tab) ? tab : 'description';
   }
 
   function route(): void {
@@ -325,7 +338,10 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
     showWorkspace();
-    if (slug === requestedSlug) return; // already showing or loading it
+    if (slug === requestedSlug) { // already showing or loading it
+      activateTab('tab', loaded ? tabFromUrl() : 'description');
+      return;
+    }
 
     const shownSlug = problem.leetcode ? problem.leetcode.slug : (problem === DEMO_PROBLEM && requestedSlug ? DEMO_SLUG : null);
     if (slug === shownSlug) {
@@ -647,7 +663,7 @@ document.addEventListener('DOMContentLoaded', () => {
     resetProblemPanels();
     showSubmissions();
     testcases.show(next);
-    activateTab('tab', 'description');
+    activateTab('tab', tabFromUrl());
     activateTab('ctab', 'testcase');
 
     showCode();
