@@ -1,8 +1,19 @@
 # ProveCode
 
+**Live demo:** https://provecode-indol.vercel.app
+
 A coding-practice platform that checks you understand the code you submit. Solve a problem, and once your solution passes, ProveCode injects a small bug into **your own code**. You then have a limited time (the Bug Hunt) to find it, fix it and explain it. If no fair bug can be injected, you get a Boss Round instead: predict what your own code returns for a new input.
 
-Problems come from LeetCode's public problem set. Your code runs in a sandbox on a local [Piston](https://github.com/engineer-man/piston) server.
+Problems come from LeetCode's public problem set. Locally, your code runs in a sandbox on a [Piston](https://github.com/engineer-man/piston) server. On the hosted site, JavaScript and TypeScript run in a sandbox in your browser.
+
+## Try the demo
+
+1. Open the [demo problem](https://provecode-indol.vercel.app/?problem=demo&tab=hints). You don't need to sign in.
+2. To try a hint, change `arr[0]` to `0` on line 2, click **Run**, then click **Hint**. The label on each hint shows where it came from.
+3. Click **Load Working Solution**, then **Submit** to start the Bug Hunt.
+4. Pick the broken line, fix it and explain what was wrong. If you prove it, you get a **Proven Mastery** card.
+
+On-device hints need desktop Chrome with Gemini Nano downloaded (see [Setup](#setup)), and the first one can take longer while the model loads. Otherwise, Auto mode uses Gemini in the cloud.
 
 ## Quick start
 
@@ -34,7 +45,7 @@ src/
   person1/              Track 1: editor telemetry, Bug Hunt session (timer), Firestore stub
   person2/              Track 2: bug-injection engine (rule-based code mutations)
   person3/              Track 3: hints, Bug Hunt and Boss Round grading
-  auth/                 Optional sign-in with Clerk
+  auth/                 Optional sign-in with Clerk, and its link to Flagsmith
   firebase/             Firebase app, App Check and AI Logic setup, loaded on first use
   ai/                   Hybrid AI: on-device/cloud routing, hints and explanation reviews
   challenges/           Boss Round inputs and answers, and the rules behind hints
@@ -60,17 +71,30 @@ docker-compose.yml      Piston code runner
 - **Run.** In `runner/`, your code is wrapped in a driver for its language. The driver reads the test cases on stdin and converts `ListNode`/`TreeNode` arguments. It supports functions that change their input in place and "design a class" problems. Piston runs the program, and the results are compared with the expected outputs (JSON-aware, 1e-5 tolerance for floating-point numbers). TypeScript is type-checked and compiled in the browser by Monaco's TypeScript worker, then run on Node. Supported languages: JavaScript, TypeScript and Python. Java and C++ aren't supported yet.
 - **Submit.** It runs the example tests first; code that can't be tested isn't submitted. If they pass, person2's engine injects bugs into your code and really runs each one until it finds one that breaks a test. Then the Bug Hunt starts, with the editor locked; your own code comes back when it ends. If no fair bug is found, you get the Boss Round instead.
 - **Bug Hunt and Boss Round.** A Bug Hunt is proven by picking the broken line and giving a fix that passes the example tests. You also have to explain the bug. With AI set up, the explanation is reviewed (see below); without it, the result is based on your fix. A Boss Round's answer comes from running your own code on a changed example, without AI.
+- **Proven Mastery card.** It appears when you prove a Bug Hunt or Boss Round. It shows your time (for a Boss Round, how long checking your answer took) and what checked your answer: Gemini Nano, Gemini in the cloud or built-in rules. When it names a Gemini model, that model reviewed your explanation; tests still checked your fix. **Copy Proof Badge** copies a text summary made in your browser, so it's for sharing and isn't verified proof.
+- **Load Working Solution** is only on the demo problem. It fills in a correct TypeScript solution so you can get to the Bug Hunt quickly.
 - **Hints** come from AI when it's available. Otherwise, and always during challenges, they come from fixed rules based on your last run, your code, the problem's own hints or the current challenge.
 - **Checking answers.** The order is ignored where the problem allows it, and alternatives listed in the examples are accepted. If a problem has several right answers and yours isn't one of those shown, the result is "Finished" (can't be checked), not "Wrong Answer". These rules are read from the description (`leetcode/answerRules.ts`), so unusual wording can be missed.
 - **Phones and tablets** show one view at a time: Problem, Code or Tests. `?tab=hints` and `?tab=submissions` link straight to those tabs.
 - **Custom testcases.** You can add up to five per problem. They're checked against the problem's signature before Run uses them. Submit only uses the examples.
 - **Catalog filters** are kept in the URL, so a filtered view can be shared and Back restores it.
 - **Analytics** (`?view=analytics`). Each accepted submission is one attempt, in exactly one group: *Proven, no signals*, *Worth a review* (60% or more of the entered characters pasted, or left the tab 2 or more times) or *Still practicing*. Signals can't show who or what wrote the code, including whether AI did, and they don't affect grading. Only counts are saved, never pasted text. Copying or moving code within the editor doesn't change them, and cleared code that's restored gets its counts back. They run in the browser, so a learner can avoid or edit them. `&sample=1` shows made-up data, always labeled as such.
-- **Saved data.** Progress, code drafts (per problem and language), custom testcases, submission history, analytics counts and panel sizes are stored in `localStorage` for now (there are no accounts yet).
+- **Saved data.** Progress, code drafts (per problem and language), custom testcases, submission history, analytics counts and panel sizes are stored in `localStorage`, even when you're signed in.
 
 ## Hybrid AI (Firebase AI Logic)
 
 All AI goes through [Firebase AI Logic](https://firebase.google.com/docs/ai-logic), using Gemini Nano on the device (desktop Chrome) and Gemini in the cloud. Without a Firebase config, the app works without AI.
+
+In the Hints tab, learners choose where AI runs:
+
+| Mode | Where AI runs |
+|---|---|
+| **Auto (Hybrid)** | On the device or in the cloud, in the order below |
+| **On-Device** | Only on the device |
+| **Cloud** | Only in the cloud, even if the on-device model is ready |
+| **Rules Only** | No AI |
+
+In On-Device and Cloud modes, if that model can't answer, the app doesn't try the other one. It uses the "If neither works" result below. In Auto:
 
 | Feature | First choice | Then | If neither works |
 |---|---|---|---|
@@ -78,14 +102,15 @@ All AI goes through [Firebase AI Logic](https://firebase.google.com/docs/ai-logi
 | Reviewing a Bug Hunt explanation | Cloud | On device | Not reviewed; the result is based on the fix |
 
 - **Tests come first.** Your fix has to pass the tests, or restore the original line, before AI reviews your explanation. Only the cloud model rating it "incorrect" can withhold Proven. The on-device model only gives feedback, because small models are less reliable at judging partly right answers.
-- **Fallbacks.** The SDK's `PREFER_*` modes choose by availability. The app also tries the other model if one fails partway or gives an unusable answer (`src/ai/hybrid.ts`).
-- **Privacy.** In the Hints tab, learners choose Automatic, On this device only, or Off. In Automatic, code and explanations may be sent to Google's Gemini. Problem descriptions are never sent, only the title and topics. Every AI hint and review says where it ran, as reported by the SDK.
+- **Fallbacks.** The SDK's `PREFER_*` modes choose by availability. In Auto, the app also tries the other model if one fails partway or gives an unusable answer (`src/ai/hybrid.ts`).
+- **Status.** The labels under the mode buttons show the mode's expected source, the App Check setup and whether the browser is online. "App Check: Active" means it's configured, not that a request has passed. To see where an answer really came from, check the label on the hint or review.
+- **Privacy.** In Auto and Cloud, code and explanations may be sent to Google's Gemini. Problem descriptions are never sent, only the title and topics. Every AI hint and review says where it ran, as reported by the SDK.
 
 ### Setup
 
 1. Create a project in the [Firebase console](https://console.firebase.google.com/) and add a **Web app** to it. Put its config values in `.env.local` (see `.env.example`).
 2. Open **AI Logic**, click **Get started** and choose the **Gemini Developer API**.
-3. Restart `npm start`. Make a code change in a problem and click **Hint** (with AI help on Automatic). If no on-device model is ready, the browser console shows an App Check debug token. Register it under **App Check > Apps > Manage debug tokens**. **Keep it secret.** Firebase enforces App Check for AI Logic, so cloud requests fail without it. To see the token when the on-device model is ready, submit a Bug Hunt answer with the right line and a working fix.
+3. Restart `npm start`. Make a code change in a problem and click **Hint** (in **Auto (Hybrid)** mode). If no on-device model is ready, the browser console shows an App Check debug token. Register it under **App Check > Apps > Manage debug tokens**. **Keep it secret.** Firebase enforces App Check for AI Logic, so cloud requests fail without it. To see the token when the on-device model is ready, submit a Bug Hunt answer with the right line and a working fix.
 4. For builds, register the web app in App Check with **reCAPTCHA Enterprise**, and set `VITE_FIREBASE_RECAPTCHA_SITE_KEY`. Allow your site's domain for that key, but not `localhost`. Builds fail if they would include the debug token.
 5. For on-device AI, use a recent desktop version of Chrome (Firebase's docs say 139 or later) on a computer that supports Gemini Nano. Then use the download link in the Hints tab. If the model isn't available, check the [current Chrome requirements](https://firebase.google.com/docs/ai-logic/hybrid/web/get-started).
 
@@ -94,6 +119,7 @@ All AI goes through [Firebase AI Logic](https://firebase.google.com/docs/ai-logi
 Set `VITE_CLERK_PUBLISHABLE_KEY` in `.env.local` to the **publishable** key (`pk_...`) from [Clerk's API keys page](https://dashboard.clerk.com/~/api-keys), then restart the app. The profile icon becomes a **Sign in** button, or the account menu once signed in. Without a key, nothing from Clerk loads.
 
 - **Never use the secret key (`sk_...`)**: `VITE_` values can end up in the browser. The app and its builds refuse to start if one begins with `sk_test_` or `sk_live_`.
+- If Flagsmith is also set up, signing in switches its identity to the learner's Clerk user ID (see [Feature flags](#feature-flags-flagsmith)). This can change which flags they get.
 - Signing in is optional. It doesn't sync progress between devices or keep it separate for people sharing a browser, because progress is stored in the browser. It also doesn't protect anything: before a server trusts a user, it has to verify Clerk's session token.
 - Test (`pk_test_`) and live (`pk_live_`) keys belong to separate Clerk instances. Users aren't shared between them, and a live instance needs a domain you own and its DNS records. See [Clerk's production guide](https://clerk.com/docs/guides/development/deployment/production).
 - Apps that use the same Clerk instance share its users.
@@ -121,7 +147,7 @@ All flags and their defaults are defined in [`src/flags/flags.json`](src/flags/f
 | `hybrid_ai` | Kill switch for AI; its value is the cloud Gemini model |
 | `show_demo_button` | Show the Demo challenge button in the catalog sidebar (desktop) |
 
-Flags are evaluated per learner: Flagsmith receives an anonymous id plus the traits `proven_count`, `attempted_count` and `preferred_language`, so you can use segments and percentage rollouts.
+Flags are evaluated per learner. Flagsmith receives an anonymous id or, once someone signs in with Clerk, their Clerk user ID. Either way, it also gets the traits `proven_count`, `attempted_count` and `preferred_language`. This lets you use segments and percentage rollouts.
 
 To connect Flagsmith (Cloud or self-hosted):
 
@@ -133,3 +159,7 @@ To connect Flagsmith (Cloud or self-hosted):
 
 - **LeetCode access.** LeetCode has no official API. The dev server proxies its GraphQL endpoint, so a production deployment needs a server-side proxy (on Vercel, `api/leetcode.ts`). LeetCode can change or rate-limit that endpoint at any time; `leetcode_catalog` is the kill switch if that happens.
 - **Piston's privileges.** Piston runs in privileged mode so it can create its per-run sandboxes, and it listens only on localhost.
+
+## License
+
+[MIT](LICENSE)
