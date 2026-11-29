@@ -5,6 +5,7 @@
 
 // @ts-ignore -- monaco-editor ships global typings, not module typings
 import * as monaco from 'monaco-editor';
+import './monacoWorkers'; // before any editor is created
 import { configureTypeScript } from '../runner/typescript';
 
 export function createEditor(container: HTMLElement, initialValue: string): any {

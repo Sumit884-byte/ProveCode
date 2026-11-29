@@ -21,8 +21,12 @@ export interface HarnessProgram {
   codeLines: number;
 }
 
+/** Whether code runs in the browser instead of on Piston (see browserRunner.ts). */
+export const USES_BROWSER_RUNNER = import.meta.env.VITE_RUNNER === "browser";
+
 /** Languages the harness can drive today. */
-export const RUNNABLE_LANGUAGES: SupportedLanguage[] = ["javascript", "typescript", "python"];
+export const RUNNABLE_LANGUAGES: SupportedLanguage[] = USES_BROWSER_RUNNER
+  ? ["javascript", "typescript"] : ["javascript", "typescript", "python"];
 
 const SUPPORTED_TYPES = /^(integer|long|double|float|boolean|string|character|ListNode|TreeNode|void)(\[\])*$|^list<.*>$/;
 
@@ -41,7 +45,9 @@ export function unsupportedReason(
   const runnable = RUNNABLE_LANGUAGES.filter(l => allowed.includes(l));
   if (!runnable.includes(language)) {
     const options = runnable.map(l => LANGUAGE_NAMES[l]).join(", ");
-    const why = RUNNABLE_LANGUAGES.includes(language) ? "is turned off right now" : "isn't supported yet";
+    const why = RUNNABLE_LANGUAGES.includes(language) ? "is turned off right now"
+      : USES_BROWSER_RUNNER && language === "python" ? "isn't available on this hosted version"
+      : "isn't supported yet";
     return `Running ${LANGUAGE_NAMES[language]} code ${why}.${options ? ` Switch to ${options} to run tests.` : ""}`;
   }
   if (!meta || meta.manual) return "This problem's format can't be run automatically.";

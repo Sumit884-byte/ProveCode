@@ -39,6 +39,68 @@
 .ai-label { font-weight: 600; }
 .ai-note { margin: 6px 0 0; color: var(--muted); font-size: 12.5px; }
 .ai-note:empty { display: none; }
+
+/* ── AI Mode Toggle Bar ───────────────────────────────────────────────────── */
+.ai-toggle-bar {
+  display: flex; gap: 2px; padding: 3px; border-radius: 8px;
+  background: var(--panel-2); border: 1px solid var(--border);
+  margin-bottom: 8px; flex-wrap: wrap;
+}
+.ai-mode-btn {
+  flex: 1 1 auto; padding: 5px 12px; border-radius: 6px; font-size: 12.5px;
+  font-weight: 500; color: var(--muted); background: transparent;
+  transition: background .15s, color .15s; white-space: nowrap;
+}
+.ai-mode-btn:hover { background: var(--chip); color: var(--text); }
+.ai-mode-btn.active, .ai-mode-btn[aria-pressed="true"] {
+  background: var(--chip); color: var(--text);
+  box-shadow: 0 1px 4px rgba(0,0,0,0.3);
+}
+
+/* ── AI Runtime Status Pill ──────────────────────────────────────────────── */
+.ai-status-pill {
+  display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; align-items: center;
+}
+.ai-pill-seg {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 500;
+  background: var(--chip); color: var(--muted);
+}
+.ai-pill-runtime { background: rgba(44,187,93,.12); color: var(--green); }
+.ai-pill-ok { background: rgba(10,132,255,.1); color: var(--blue); }
+.ai-pill-warn { background: rgba(255,184,0,.1); color: var(--yellow); }
+.ai-pill-unavail { background: rgba(239,71,67,.12); color: var(--red); }
+
+/* ── Proven Mastery Summary Card ─────────────────────────────────────────── */
+.mastery-card {
+  border: 1px solid rgba(44,187,93,.35); border-radius: 10px;
+  padding: 16px 18px; margin: 12px 0; background: rgba(44,187,93,.06);
+}
+.mastery-card-title {
+  font-weight: 700; font-size: 15px; color: var(--green); margin: 0 0 10px;
+  display: flex; align-items: center; gap: 8px;
+}
+.mastery-card-row { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.mastery-stat {
+  display: flex; flex-direction: column; gap: 2px;
+  background: var(--panel-2); border-radius: 7px; padding: 8px 12px; min-width: 100px;
+}
+.mastery-stat-label { font-size: 11px; color: var(--muted); }
+.mastery-stat-val { font-weight: 600; font-size: 14px; color: var(--text); }
+.mastery-card-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+.copy-badge-btn {
+  padding: 5px 14px; border-radius: 6px; background: var(--green);
+  color: #0a150a; font-weight: 600; font-size: 13px;
+}
+.copy-badge-btn:hover { opacity: .88; }
+
+/* ── Demo Load Solution button ───────────────────────────────────────────── */
+.demo-solution-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 14px; border-radius: 6px; background: var(--chip);
+  color: var(--muted); font-size: 13px; font-weight: 500; margin-top: 8px;
+}
+.demo-solution-btn:hover { background: rgba(255,255,255,.12); color: var(--text); }
 .section-label { color: var(--faint); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; margin: 16px 0 8px; }
 details.hint-item summary { cursor: pointer; font-weight: 500; list-style: none; display: flex; justify-content: space-between; }
 details.hint-item summary::after { content: "+"; color: var(--faint); }

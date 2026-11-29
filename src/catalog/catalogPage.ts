@@ -10,6 +10,7 @@ import {
   fetchCounts, fetchDaily, fetchProblemList, fetchRandomSlug
 } from "../leetcode/api";
 import { onProgressChange, progressStats, progressStatus } from "../learner/progress";
+import { mountAccount } from "../auth/clerk";
 import { showMenu } from "../ui/menu";
 
 const PAGE_SIZE = 50;
@@ -61,6 +62,7 @@ const ICON = {
 export interface CatalogOptions {
   onOpenProblem: (slug: string, index: number, summary?: ProblemSummary) => void;
   onOpenDemo: () => void;
+  onOpenAnalytics: () => void;
   /** Whether the LeetCode problem library is available (leetcode_catalog flag). */
   libraryEnabled: () => boolean;
   /** Whether to show the sidebar's Demo challenge button (show_demo_button flag). */
@@ -152,8 +154,9 @@ export class CatalogPage {
   }
 
   private writeUrl(): void {
-    // A late search must not touch a problem's URL
-    if (!document.body.classList.contains('view-catalog')) return;
+    // A late search must not touch another page's URL
+    const page = document.body.classList;
+    if (!page.contains('view-catalog') || page.contains('view-dashboard')) return;
     const query = this.filterParams();
     history.replaceState(null, '', query ? `?${query}` : location.pathname);
   }
@@ -191,6 +194,7 @@ export class CatalogPage {
         </a>
         <div class="cat-nav-links">
           <a class="cat-nav-link active" href="./" aria-current="page">Problems</a>
+          <a class="cat-nav-link" href="?view=analytics" data-analytics>Analytics</a>
         </div>
         <div class="cat-nav-right">
           <button class="cat-nav-search" data-focus-search>${I('<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>')}<span>Search</span></button>
@@ -261,6 +265,7 @@ export class CatalogPage {
         </aside>
       </div>`;
 
+    mountAccount(this.root.querySelector<HTMLElement>('.avatar'));
     this.rowsEl = this.root.querySelector('[data-rows]')!;
     this.statusEl = this.root.querySelector('[data-status]')!;
     this.solvedEl = this.root.querySelector('[data-solved] span')!;
@@ -270,6 +275,12 @@ export class CatalogPage {
     this.root.querySelectorAll<HTMLElement>('[data-random]').forEach(b => b.addEventListener('click', () => this.openRandom()));
     this.root.querySelector('[data-daily]')!.addEventListener('click', () => {
       if (this.daily) this.options.onOpenProblem(this.daily.problem.slug, -1);
+    });
+
+    this.root.querySelector<HTMLElement>('[data-analytics]')!.addEventListener('click', e => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey) return; // let it open in a new tab
+      e.preventDefault();
+      this.options.onOpenAnalytics();
     });
 
     const search = this.root.querySelector<HTMLInputElement>('[data-search]')!;

@@ -19,6 +19,7 @@ import {
   resetProblemPanels, setHeader, setupTabs
 } from "./workspace/problemView";
 import { RUNTIME_LABELS, announce, showHint, showNotice, showVerdict } from "./workspace/feedback";
+import { trackEffort } from "./workspace/effortTracker";
 import { TestcasePanel } from "./workspace/testcases";
 import { renderSubmissions } from "./workspace/submissions";
 import { applyBugHuntCopy, bugHuntSeconds } from "./workspace/bugHuntTime";
@@ -37,12 +38,16 @@ import { unsupportedReason } from "./runner/harness";
 import { renderPending, renderRunResult } from "./runner/resultView";
 
 // Catalog (home) page
+import { DashboardPage } from "./analytics/dashboardPage";
 import { CatalogPage } from "./catalog/catalogPage";
 
 // Learner progress, identity and feature flags (Flagsmith)
 import { onProgressChange, recordProgress } from "./learner/progress";
 import { loadDraft, loadLanguage, saveDraft, saveLanguage } from "./learner/drafts";
 import { Submission, loadSubmissions, recordSubmission } from "./learner/submissions";
+import { addAttempt, loadEffort, saveEffort, updateAttempt } from "./learner/attempts";
+import { mountAccount, getClerkInstance } from "./auth/clerk";
+import { bindClerkToFlagsmith } from "./auth/clerkFlagsmith";
 import { learnerId, learnerTraits } from "./learner/identity";
 import { getList, initFlags, isEnabled, onFlagsChange, setTraits } from "./flags";
 
@@ -65,6 +70,7 @@ import {
 // Challenges
 import { makePrediction } from "./challenges/predictOutput";
 import { ChallengePanel, HuntAnswer } from "./workspace/challengePanel";
+import { renderMasteryCard, renderDemoSolutionButton } from "./workspace/masteryCard";
 
 // Shared types from contracts
 import {
@@ -90,6 +96,7 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('resetBtn')?.addEventListener('click', () => {
     if (confirm("Reset the editor to the starter code?")) {
       saveDraft(storageKey(problem), language, null);
+      saveEffort(storageKey(problem), language, null);
       showCode();
     }
   });
@@ -159,6 +166,10 @@ document.addEventListener('DOMContentLoaded', () => {
     saveState.textContent = draft === null ? '' : 'Saved in this browser';
     updateCodeNote();
   }
+
+  trackEffort(editor, () => isLocked() || settingCode || document.body.classList.contains('view-catalog')
+    ? null : { slug: storageKey(problem), language },
+    code => !code.trim() || code === starterCode(problem, language));
 
   editor.onDidChangeModelContent(() => {
     if (settingCode || !loaded || hunt) return;
@@ -264,17 +275,36 @@ document.addEventListener('DOMContentLoaded', () => {
   updateControls();
   const avatar = document.getElementById('avatar');
   if (avatar) avatar.title = userId;
+  mountAccount(avatar);
+  // Wire Clerk identity into Flagsmith after Clerk loads (non-blocking).
+  // Guest/anonymous mode stays seamless when no user is signed in.
+  getClerkInstance().then(clerk => {
+    if (clerk) bindClerkToFlagsmith(clerk, language);
+  }).catch(() => { /* Clerk unavailable or not configured — ignore */ });
 
   // ============================================================================
-  // Routing: no ?problem → catalog, ?problem=demo → demo, ?problem=<slug> → LeetCode
+  // Routing: no ?problem → catalog, ?view=analytics → analytics, ?problem=demo → demo, ?problem=<slug> → LeetCode
   // ============================================================================
 
   const catalog = new CatalogPage(document.getElementById('catalogView')!, {
     onOpenProblem: openProblem,
     onOpenDemo: () => openProblem(DEMO_SLUG),
+    onOpenAnalytics: () => goTo('?view=analytics'),
     libraryEnabled: () => isEnabled('leetcode_catalog'),
     demoButtonEnabled: () => isEnabled('show_demo_button')
   });
+
+  const dashboard = new DashboardPage(document.getElementById('dashboardView')!, {
+    onHome: () => goTo(location.pathname),
+    onDemo: () => openProblem(DEMO_SLUG)
+  });
+
+  /** Open a page other than a problem, as a new history entry. */
+  function goTo(url: string): void {
+    history.pushState(null, '', url);
+    route();
+    window.scrollTo(0, 0);
+  }
 
   // Flag: leetcode_catalog switches the LeetCode library (and every request
   // to it) off, leaving the built-in demo problem.
@@ -289,7 +319,7 @@ document.addEventListener('DOMContentLoaded', () => {
   onFlagsChange(applyLibraryFlag);
 
   function showWorkspace(): void {
-    document.body.classList.remove('view-catalog');
+    document.body.classList.remove('view-catalog', 'view-dashboard');
     document.title = `${document.getElementById('problemTitle')!.textContent} · ProveCode`;
     window.scrollTo(0, 0);
   }
@@ -335,7 +365,15 @@ document.addEventListener('DOMContentLoaded', () => {
         loadToken++;
         requestedSlug = null;
       }
+      // Analytics also uses view-catalog, which means "not in the workspace"
+      const analytics = new URLSearchParams(location.search).get('view') === 'analytics';
       document.body.classList.add('view-catalog');
+      document.body.classList.toggle('view-dashboard', analytics);
+      if (analytics) {
+        document.title = 'Analytics · ProveCode';
+        dashboard.show();
+        return;
+      }
       document.title = 'Problems · ProveCode';
       catalog.show();
       applyBugHuntCopy();
@@ -465,12 +503,15 @@ document.addEventListener('DOMContentLoaded', () => {
     const progressDifficulty = problem.difficulty;
     const target = problem;
     const submitted = { language, code };
+    const effort = loadEffort(progressKey, language);
     const record = (kind: string, verdict: string, passed: boolean) => {
       const entry: Submission = { at: Date.now(), kind, verdict, passed, ...submitted };
       if (!recordSubmission(progressKey, entry)) showNotice("This submission couldn't be saved in this browser.");
       if (isShowing(target)) showSubmissions();
     };
+    let attemptId: string | null = null; // for analytics; only tested code counts
     const onVerdict = (kind: string) => (verdict: ChallengeVerdict) => {
+      if (attemptId) updateAttempt(attemptId, { result: verdict === 'PROVEN' ? 'proven' : 'not_yet' });
       record(kind, verdict === 'PROVEN' ? 'Proven' : 'Not Yet', verdict === 'PROVEN');
       if (verdict === 'PROVEN') recordProgress(progressKey, progressTitle, progressDifficulty, 'proven');
     };
@@ -488,6 +529,7 @@ document.addEventListener('DOMContentLoaded', () => {
       recordProgress(progressKey, progressTitle, progressDifficulty, 'attempted');
       record('Tests', testRun.verdict, testRun.verdict === 'Accepted');
       if (testRun.verdict !== 'Accepted') telemetry.recordFailedSubmission();
+      else attemptId = addAttempt({ slug: progressKey, title: progressTitle, language: submitted.language, ...effort });
       if (testRun.verdict !== 'Accepted' || !isShowing(target)) return;
     } else {
       recordProgress(progressKey, progressTitle, progressDifficulty, 'attempted');
@@ -532,12 +574,14 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!isShowing(target)) return;
 
     if (bugResponse.fallbackRequired || !bugResponse.mutation) {
-      await startBossRound(code, target, bugRequest.language, onVerdict('Boss Round'));
+      await startBossRound(code, target, bugRequest.language, onVerdict('Boss Round'),
+        () => { if (attemptId) updateAttempt(attemptId, { challenge: 'Boss Round' }); });
       return;
     }
 
     // Start the Bug Hunt (bring the code into view in the stacked layout)
     showView('code', true);
+    if (attemptId) updateAttempt(attemptId, { challenge: 'Bug Hunt', rule: bugResponse.mutation.ruleApplied });
     showBugHunt(bugResponse.mutation, target, bugRequest.language, onVerdict('Bug Hunt'));
   }
 
@@ -700,6 +744,8 @@ document.addEventListener('DOMContentLoaded', () => {
     loadToken++;
     requestedSlug = DEMO_SLUG;
     activateProblem(DEMO_PROBLEM);
+    // Add "Load Working Solution" helper for hackathon judges to test the full flow
+    renderDemoSolutionButton(DEMO_SLUG, code => setEditorCode(code));
   }
 
   async function loadLeetCodeProblem(slug: string, listIndex: number, summary?: ProblemSummary): Promise<void> {
@@ -745,7 +791,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     hunt = bugHunt; // before start(), so the injected bug isn't saved as a draft
     bugHunt.start(mutation);
-    const privacyNote = aiConfigured() && aiSetting() === 'auto'
+    const privacyNote = aiConfigured() && (aiSetting() === 'auto' || aiSetting() === 'cloud')
       ? " If it does, Google's Gemini may review your answer (change this in the Hints tab)." : '';
     challengePanel.showHunt(privacyNote, answer => {
       fix = answer.fix;
@@ -790,8 +836,21 @@ document.addEventListener('DOMContentLoaded', () => {
         userFix: answer.fix
       });
       onVerdict(grade.verdict);
-      if (isShowing(target)) showVerdict('Bug Hunt', grade.verdict, grade.feedback,
-        grade.review ? `Fix checked by running it · Explanation reviewed by ${RUNTIME_LABELS[grade.review.reviewedOn]}` : 'Checked by running your fix', nextAction(grade.verdict));
+      if (isShowing(target)) {
+        showVerdict('Bug Hunt', grade.verdict, grade.feedback,
+          grade.review ? `Fix checked by running it · Explanation reviewed by ${RUNTIME_LABELS[grade.review.reviewedOn]}` : 'Checked by running your fix', nextAction(grade.verdict));
+        // Show Proven Mastery summary card when the learner completes a Bug Hunt
+        const resultBody = document.getElementById('resultBody');
+        if (resultBody && grade.verdict === 'PROVEN') {
+          renderMasteryCard(resultBody, {
+            problemTitle: target.title,
+            challengeKind: 'Bug Hunt',
+            timeTakenSec,
+            runtime: grade.executedOn,
+            verdict: grade.verdict,
+          });
+        }
+      }
 
       firestoreManager.saveSession({
         ...session,
@@ -813,7 +872,8 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   async function startBossRound(
-    code: string, target: ActiveProblem, lang: SupportedLanguage, onVerdict: (verdict: ChallengeVerdict) => void
+    code: string, target: ActiveProblem, lang: SupportedLanguage, onVerdict: (verdict: ChallengeVerdict) => void,
+    onStart: () => void
   ): Promise<void> {
     const prediction = isEnabled('code_runner')
       ? await makePrediction(target.meta, target.caseArgs, cases => runTests(lang, code, target.meta, cases, [],
@@ -836,6 +896,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!isShowing(target)) return;
 
     boss = true;
+    onStart();
     showView('code', true);
     challengePanel.showBoss(challenge.question, challenge.input, async userAnswer => {
       endBoss();
@@ -847,7 +908,20 @@ document.addEventListener('DOMContentLoaded', () => {
         userAnswer
       });
       onVerdict(grade.verdict);
-      if (isShowing(target)) showVerdict('Boss Round', grade.verdict, grade.feedback, 'Checked by running your code', nextAction(grade.verdict));
+      if (isShowing(target)) {
+        showVerdict('Boss Round', grade.verdict, grade.feedback, 'Checked by running your code', nextAction(grade.verdict));
+        // Show Proven Mastery summary card when the learner completes a Boss Round
+        const resultBody = document.getElementById('resultBody');
+        if (resultBody && grade.verdict === 'PROVEN') {
+          renderMasteryCard(resultBody, {
+            problemTitle: target.title,
+            challengeKind: 'Boss Round',
+            timeTakenSec: grade.latencyMs / 1000,
+            runtime: grade.executedOn,
+            verdict: grade.verdict,
+          });
+        }
+      }
     }, () => {
       endBoss();
       showNotice('Boss Round skipped. Submit again for a new question.');
