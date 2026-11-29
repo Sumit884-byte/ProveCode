@@ -5,6 +5,7 @@
 //   Setting       prefer 'device'              prefer 'cloud'
 //   auto          device, else cloud           cloud, else device
 //   device only   device or nothing            device or nothing
+//   cloud only    cloud or nothing             cloud or nothing
 //   off           nothing                      nothing
 //
 // Failures never throw: callers get null and use their non-AI path.
@@ -14,7 +15,7 @@ import type { InferenceMode, ModelParams, OnDeviceParams } from 'firebase/ai';
 import { firebaseConfigured, loadFirebaseAI } from '../firebase/app';
 import { getText, isEnabled } from '../flags';
 
-export type AiSetting = 'auto' | 'device' | 'off';
+export type AiSetting = 'auto' | 'device' | 'cloud' | 'off';
 export type DeviceStatus = 'available' | 'downloadable' | 'downloading' | 'unavailable';
 /** Where an answer really came from, as reported by the SDK. */
 export type AiSource = 'on_device' | 'in_cloud';
@@ -50,7 +51,7 @@ export function aiSetting(): AiSetting {
   if (memorySetting) return memorySetting;
   try {
     const saved = localStorage.getItem(SETTING_KEY);
-    return saved === 'device' || saved === 'off' ? saved : 'auto';
+    return saved === 'device' || saved === 'cloud' || saved === 'off' ? saved : 'auto';
   } catch {
     return 'auto';
   }
@@ -92,13 +93,13 @@ export async function downloadDeviceModel(onProgress: (fraction: number) => void
 
 export async function askAI<T>(request: AiRequest<T>): Promise<AiAnswer<T> | null> {
   if (!aiConfigured() || aiSetting() === 'off') return null;
-  const deviceReady = (await deviceStatus()) === 'available';
+  const deviceReady = aiSetting() !== 'cloud' && (await deviceStatus()) === 'available';
 
   for (const mode of plan(request.prefer, deviceReady)) {
     // Checked before every try, so a change of setting or flag applies at once
     const setting = aiSetting();
     if (!aiConfigured() || setting === 'off') return null;
-    if (setting === 'device' && mode !== 'only_on_device') continue;
+    if (!allows(setting, mode)) continue;
     try {
       const answer = await generate(request, mode);
       if (answer) return answer;
@@ -110,6 +111,13 @@ export async function askAI<T>(request: AiRequest<T>): Promise<AiAnswer<T> | nul
   return null;
 }
 
+/** The two "only" settings never let the other model answer. */
+function allows(setting: AiSetting, mode: InferenceMode): boolean {
+  if (setting === 'device') return mode === 'only_on_device';
+  if (setting === 'cloud') return mode === 'only_in_cloud';
+  return setting === 'auto';
+}
+
 /**
  * Modes to try in order. The SDK's PREFER_* modes choose by availability, but
  * don't recover if the on-device model fails partway or its answer is
@@ -117,6 +125,7 @@ export async function askAI<T>(request: AiRequest<T>): Promise<AiAnswer<T> | nul
  * need a ready model: otherwise the SDK can go ahead without one.
  */
 export function plan(prefer: 'device' | 'cloud', deviceReady: boolean): InferenceMode[] {
+  if (aiSetting() === 'cloud') return ['only_in_cloud'];
   if (aiSetting() === 'device') return deviceReady ? ['only_on_device'] : [];
   if (!deviceReady) return [prefer === 'device' ? 'prefer_on_device' : 'prefer_in_cloud'];
   return prefer === 'device' ? ['prefer_on_device', 'only_in_cloud'] : ['prefer_in_cloud', 'only_on_device'];
@@ -125,8 +134,7 @@ export function plan(prefer: 'device' | 'cloud', deviceReady: boolean): Inferenc
 async function generate<T>(request: AiRequest<T>, mode: InferenceMode): Promise<AiAnswer<T> | null> {
   const { sdk, ai } = await loadFirebaseAI();
   // The setting may have changed while Firebase loaded
-  const setting = aiSetting();
-  if (setting === 'off' || (setting === 'device' && mode !== 'only_on_device')) return null;
+  if (!allows(aiSetting(), mode)) return null;
 
   const inCloudParams: ModelParams = {
     model: getText('hybrid_ai'),

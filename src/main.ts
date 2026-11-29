@@ -782,7 +782,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     hunt = bugHunt; // before start(), so the injected bug isn't saved as a draft
     bugHunt.start(mutation);
-    const privacyNote = aiConfigured() && aiSetting() === 'auto'
+    const privacyNote = aiConfigured() && (aiSetting() === 'auto' || aiSetting() === 'cloud')
       ? " If it does, Google's Gemini may review your answer (change this in the Hints tab)." : '';
     challengePanel.showHunt(privacyNote, answer => {
       fix = answer.fix;

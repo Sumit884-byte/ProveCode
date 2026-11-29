@@ -129,7 +129,7 @@ export class DashboardPage {
       el("span", "dash-chip", `Pasted: ${showPercent(percent(pasted, typed + pasted))}`),
       el("span", "dash-chip", `Tab switches: ${switches.toLocaleString()}`),
       el("span", "dash-chip", `AI setting: ${!aiConfigured() || aiSetting() === "off" ? "off"
-        : aiSetting() === "device" ? "on this device only" : "Firebase hybrid"}`));
+        : aiSetting() === "device" ? "on this device only" : aiSetting() === "cloud" ? "cloud only" : "Firebase hybrid"}`));
     return chips;
   }
 
