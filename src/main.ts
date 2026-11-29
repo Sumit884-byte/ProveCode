@@ -69,6 +69,7 @@ import {
 // Challenges
 import { makePrediction } from "./challenges/predictOutput";
 import { ChallengePanel, HuntAnswer } from "./workspace/challengePanel";
+import { renderMasteryCard, renderDemoSolutionButton } from "./workspace/masteryCard";
 
 // Shared types from contracts
 import {
@@ -737,6 +738,8 @@ document.addEventListener('DOMContentLoaded', () => {
     loadToken++;
     requestedSlug = DEMO_SLUG;
     activateProblem(DEMO_PROBLEM);
+    // Add "Load Working Solution" helper for hackathon judges to test the full flow
+    renderDemoSolutionButton(DEMO_SLUG, code => setEditorCode(code));
   }
 
   async function loadLeetCodeProblem(slug: string, listIndex: number, summary?: ProblemSummary): Promise<void> {
@@ -827,8 +830,21 @@ document.addEventListener('DOMContentLoaded', () => {
         userFix: answer.fix
       });
       onVerdict(grade.verdict);
-      if (isShowing(target)) showVerdict('Bug Hunt', grade.verdict, grade.feedback,
-        grade.review ? `Fix checked by running it · Explanation reviewed by ${RUNTIME_LABELS[grade.review.reviewedOn]}` : 'Checked by running your fix', nextAction(grade.verdict));
+      if (isShowing(target)) {
+        showVerdict('Bug Hunt', grade.verdict, grade.feedback,
+          grade.review ? `Fix checked by running it · Explanation reviewed by ${RUNTIME_LABELS[grade.review.reviewedOn]}` : 'Checked by running your fix', nextAction(grade.verdict));
+        // Show Proven Mastery summary card when the learner completes a Bug Hunt
+        const resultBody = document.getElementById('resultBody');
+        if (resultBody && grade.verdict === 'PROVEN') {
+          renderMasteryCard(resultBody, {
+            problemTitle: target.title,
+            challengeKind: 'Bug Hunt',
+            timeTakenSec,
+            runtime: grade.executedOn,
+            verdict: grade.verdict,
+          });
+        }
+      }
 
       firestoreManager.saveSession({
         ...session,
@@ -886,7 +902,20 @@ document.addEventListener('DOMContentLoaded', () => {
         userAnswer
       });
       onVerdict(grade.verdict);
-      if (isShowing(target)) showVerdict('Boss Round', grade.verdict, grade.feedback, 'Checked by running your code', nextAction(grade.verdict));
+      if (isShowing(target)) {
+        showVerdict('Boss Round', grade.verdict, grade.feedback, 'Checked by running your code', nextAction(grade.verdict));
+        // Show Proven Mastery summary card when the learner completes a Boss Round
+        const resultBody = document.getElementById('resultBody');
+        if (resultBody && grade.verdict === 'PROVEN') {
+          renderMasteryCard(resultBody, {
+            problemTitle: target.title,
+            challengeKind: 'Boss Round',
+            timeTakenSec: grade.latencyMs / 1000,
+            runtime: grade.executedOn,
+            verdict: grade.verdict,
+          });
+        }
+      }
     }, () => {
       endBoss();
       showNotice('Boss Round skipped. Submit again for a new question.');
