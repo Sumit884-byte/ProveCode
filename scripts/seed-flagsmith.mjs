@@ -1,6 +1,7 @@
 // Creates ProveCode's feature flags (src/flags/flags.json) in a Flagsmith project,
 // with their defaults and descriptions. Idempotent: existing flags are left
-// as they are. Works with Flagsmith Cloud and self-hosted servers.
+// as they are. Multivariate flags are skipped: their variations need keys, so
+// create them with the Flagsmith CLI (see README). Works with Flagsmith Cloud and self-hosted servers.
 //
 //   FLAGSMITH_ADMIN_API_KEY=... FLAGSMITH_PROJECT_ID=... npm run flags:seed
 //   npm run flags:seed -- --dry-run      # show what would be created
@@ -25,6 +26,7 @@ const project = process.env.FLAGSMITH_PROJECT_ID;
 
 if (dryRun) {
   for (const [name, f] of Object.entries(flags)) {
+    if (f.variants) { console.log(`would skip ${name} (multivariate: see README)`); continue; }
     console.log(`would create ${name} (enabled: ${f.enabled}${f.value != null ? `, value: ${f.value}` : ''})`);
   }
   process.exit(0);
@@ -44,6 +46,7 @@ const existing = new Set((await res.json()).results.map(f => f.name));
 
 for (const [name, f] of Object.entries(flags)) {
   if (existing.has(name)) { console.log(`✓ ${name} (exists, left unchanged)`); continue; }
+  if (f.variants) { console.log(`- ${name} skipped (multivariate: create it with the Flagsmith CLI, see README)`); continue; }
   const create = await fetch(`${api}projects/${project}/features/`, {
     method: 'POST',
     headers,

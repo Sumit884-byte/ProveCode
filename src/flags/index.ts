@@ -16,6 +16,8 @@ import FLAG_DEFINITIONS from './flags.json';
 export interface FlagDefinition {
   enabled: boolean;
   value: string | number | null;
+  /** Multivariate flags only: variation keys, each the same as its value. */
+  variants?: string[];
   description: string;
 }
 
@@ -25,8 +27,23 @@ export type FlagName = keyof typeof FLAGS;
 
 const ENVIRONMENT_KEY: string | undefined = import.meta.env.VITE_FLAGSMITH_ENVIRONMENT_KEY || undefined;
 const API_URL: string | undefined = import.meta.env.VITE_FLAGSMITH_API_URL || undefined;
+const EVENTS_URL: string | undefined = import.meta.env.VITE_FLAGSMITH_EVENTS_URL || undefined;
 const INIT_TIMEOUT_MS = 1500;
 const POLL_INTERVAL_MS = 60_000;
+
+/**
+ * Experiment events go to Flagsmith Cloud unless told otherwise, so a
+ * self-hosted setup sends none until it has its own events URL.
+ */
+export function eventsAllowed(apiUrl: string | undefined, eventsUrl: string | undefined): boolean {
+  if (!apiUrl || eventsUrl) return true;
+  try {
+    const { hostname } = new URL(apiUrl);
+    return hostname === 'flagsmith.com' || hostname.endsWith('.flagsmith.com');
+  } catch {
+    return false;
+  }
+}
 
 let connected = false;
 const listeners = new Set<() => void>();
@@ -51,6 +68,10 @@ export async function initFlags(identity: string, traits: Traits): Promise<void>
     traits,
     cacheFlags: true,
     enableAnalytics: true,
+    ...(eventsAllowed(API_URL, EVENTS_URL) && {
+      enableEvents: true,
+      ...(EVENTS_URL && { eventProcessorConfig: { eventsApiUrl: EVENTS_URL } })
+    }),
     defaultFlags,
     applicationMetadata: { name: 'provecode' },
     onChange: () => listeners.forEach(fn => fn()),
@@ -94,6 +115,33 @@ export function getList(name: FlagName): string[] {
   const raw = isEnabled(name) && connected ? String(flagsmith.getValue(name, { fallback }) ?? fallback) : fallback;
   const list = raw.split(',').map(s => s.trim()).filter(Boolean);
   return list.length ? list : fallback.split(',').map(s => s.trim()).filter(Boolean);
+}
+
+export interface ExperimentSession {
+  /** The version to show; the flag's default if it's off or unavailable. */
+  value: string;
+  /** Record an outcome for the learner who was exposed. No-op outside a running experiment. */
+  track(event: string): void;
+}
+
+/**
+ * Read an experiment flag and record the exposure, so call this only when the
+ * learner is about to see the version. Later outcomes go to the same identity,
+ * even if the learner signs in (which changes it) in between.
+ */
+export function startExperiment(name: FlagName): ExperimentSession {
+  const fallback = String(FLAGS[name].value ?? '');
+  const flag = connected ? flagsmith.getExperimentFlag(name) : null;
+  const identifier = flagsmith.getContext().identity?.identifier;
+  const enrolled = !!flag?.enabled && !!flag.experiment?.inExperiment && !!identifier;
+  return {
+    value: flag?.enabled ? String(flag.value ?? fallback) : fallback,
+    track: event => {
+      if (!enrolled) return;
+      flagsmith.trackEvent(event, { identifier });
+      void flagsmith.flushEvents(); // don't lose it if the learner leaves now
+    }
+  };
 }
 
 /** Update the learner's traits (for segment targeting). No-op without Flagsmith. */

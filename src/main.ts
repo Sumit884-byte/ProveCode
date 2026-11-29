@@ -70,6 +70,7 @@ import {
 // Challenges
 import { makePrediction } from "./challenges/predictOutput";
 import { ChallengePanel, HuntAnswer } from "./workspace/challengePanel";
+import { startFailingCaseExperiment } from "./workspace/failingCaseExperiment";
 import { renderMasteryCard, renderDemoSolutionButton } from "./workspace/masteryCard";
 
 // Shared types from contracts
@@ -775,16 +776,20 @@ document.addEventListener('DOMContentLoaded', () => {
     huntCode = editor.getValue();
     huntBug = mutation;
     let fix = '';
+    const experiment = startFailingCaseExperiment(mutation.failingTestCase);
     const bugHunt = new BugHuntSession(editor, result => {
       endHunt();
-      gradeHunt(mutation, target, lang, { line: result.selectedLine, fix, explanation: result.explanation }, result.timeTakenSec, onVerdict);
+      gradeHunt(mutation, target, lang, { line: result.selectedLine, fix, explanation: result.explanation }, result.timeTakenSec, verdict => {
+        onVerdict(verdict);
+        experiment.recordVerdict(verdict);
+      });
     }, bugHuntSeconds());
 
     hunt = bugHunt; // before start(), so the injected bug isn't saved as a draft
     bugHunt.start(mutation);
     const privacyNote = aiConfigured() && (aiSetting() === 'auto' || aiSetting() === 'cloud')
       ? " If it does, Google's Gemini may review your answer (change this in the Hints tab)." : '';
-    challengePanel.showHunt(privacyNote, answer => {
+    challengePanel.showHunt(privacyNote, experiment.shownCase, answer => {
       fix = answer.fix;
       bugHunt.recordSelection(answer.line, answer.explanation); // stops the clock
     }, () => bugHunt.recordSelection(0, ''));

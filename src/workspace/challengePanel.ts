@@ -4,6 +4,7 @@
 // ============================================================================
 
 import { el } from '../ui/dom';
+import type { FailingCase } from './failingCaseExperiment';
 
 const MIN_EXPLANATION = 15;
 
@@ -26,8 +27,11 @@ export class ChallengePanel {
     });
   }
 
-  /** @param privacyNote where the explanation may be sent, if anywhere */
-  showHunt(privacyNote: string, onSubmit: (answer: HuntAnswer) => void, onGiveUp: () => void): void {
+  /**
+   * @param privacyNote where the explanation may be sent, if anywhere
+   * @param failingCase the test the bug breaks, or null to keep it hidden
+   */
+  showHunt(privacyNote: string, failingCase: FailingCase | null, onSubmit: (answer: HuntAnswer) => void, onGiveUp: () => void): void {
     const model = this.editor.getModel();
     const line = field('input', 'huntLine', 'Broken line') as Field<HTMLInputElement>;
     line.input.type = 'number';
@@ -60,7 +64,7 @@ export class ChallengePanel {
     const top = el('div', 'challenge-row');
     top.append(line.box, fix.box);
     this.show('Find the bug', `Pick the broken line, fix it, and say what was wrong. Your fix has to pass the tests.${privacyNote}`,
-      [top, explanation.box], 'Submit answer', 'Give up', () => {
+      [...(failingCase ? [failingCaseBox(failingCase)] : []), top, explanation.box], 'Submit answer', 'Give up', () => {
         if (fix.input.disabled) return [line.input, 'Pick a line: click it in the code or enter its number.'];
         if (fix.input.value === model.getLineContent(Number(line.input.value))) return [fix.input, 'Change the line to fix it.'];
         if (explanation.input.value.trim().length < MIN_EXPLANATION) {
@@ -122,6 +126,12 @@ export class ChallengePanel {
     this.root.hidden = false;
     document.querySelector('.code-panel')!.classList.add('has-challenge');
   }
+}
+
+/** Kept short so the submit button stays in view, as it is without the case. */
+function failingCaseBox(failing: FailingCase): HTMLElement {
+  return el('pre', 'challenge-input challenge-failing-case',
+    `Failing test: ${failing.input.replace(/\n/g, ', ')}   Expected: ${failing.expectedOutput}   Actual: ${failing.actualOutput}`);
 }
 
 interface Field<T extends HTMLElement> {

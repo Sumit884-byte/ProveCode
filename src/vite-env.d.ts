@@ -7,6 +7,8 @@ interface ImportMetaEnv {
   readonly VITE_FLAGSMITH_ENVIRONMENT_KEY?: string;
   /** Flagsmith API URL for self-hosted servers, e.g. http://localhost:8000/api/v1/ */
   readonly VITE_FLAGSMITH_API_URL?: string;
+  /** Self-hosted Flagsmith's events URL. Without it, a self-hosted setup sends no experiment events. */
+  readonly VITE_FLAGSMITH_EVENTS_URL?: string;
   /** Clerk publishable key (pk_...), public by design. Unset: no sign-in. NEVER the secret key (sk_...). */
   readonly VITE_CLERK_PUBLISHABLE_KEY?: string;
   /** Firebase web app config (public identifiers). Unset: no AI. */
