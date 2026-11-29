@@ -19,6 +19,7 @@ import {
   resetProblemPanels, setHeader, setupTabs
 } from "./workspace/problemView";
 import { RUNTIME_LABELS, announce, showHint, showNotice, showVerdict } from "./workspace/feedback";
+import { trackEffort } from "./workspace/effortTracker";
 import { TestcasePanel } from "./workspace/testcases";
 import { renderSubmissions } from "./workspace/submissions";
 import { applyBugHuntCopy, bugHuntSeconds } from "./workspace/bugHuntTime";
@@ -43,6 +44,7 @@ import { CatalogPage } from "./catalog/catalogPage";
 import { onProgressChange, recordProgress } from "./learner/progress";
 import { loadDraft, loadLanguage, saveDraft, saveLanguage } from "./learner/drafts";
 import { Submission, loadSubmissions, recordSubmission } from "./learner/submissions";
+import { addAttempt, loadEffort, saveEffort, updateAttempt } from "./learner/attempts";
 import { learnerId, learnerTraits } from "./learner/identity";
 import { getList, initFlags, isEnabled, onFlagsChange, setTraits } from "./flags";
 
@@ -90,6 +92,7 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('resetBtn')?.addEventListener('click', () => {
     if (confirm("Reset the editor to the starter code?")) {
       saveDraft(storageKey(problem), language, null);
+      saveEffort(storageKey(problem), language, null);
       showCode();
     }
   });
@@ -160,9 +163,18 @@ document.addEventListener('DOMContentLoaded', () => {
     updateCodeNote();
   }
 
+  // Registered before the draft handler below, which clears the counts when
+  // the learner goes back to the starter code or an empty editor
+  trackEffort(editor, () => isLocked() || settingCode || document.body.classList.contains('view-catalog')
+    ? null : { slug: storageKey(problem), language });
+
   editor.onDidChangeModelContent(() => {
     if (settingCode || !loaded || hunt) return;
     const code = editor.getValue();
+    if (!code.trim() || code === starterCode(problem, language)) {
+      const { tabSwitches } = loadEffort(storageKey(problem), language);
+      saveEffort(storageKey(problem), language, { typedChars: 0, pastedChars: 0, tabSwitches });
+    }
     const saved = saveDraft(storageKey(problem), language, code === starterCode(problem, language) ? null : code);
     saveState.textContent = saved ? 'Saved in this browser' : "Couldn't save your code in this browser";
   });
@@ -465,12 +477,15 @@ document.addEventListener('DOMContentLoaded', () => {
     const progressDifficulty = problem.difficulty;
     const target = problem;
     const submitted = { language, code };
+    const effort = loadEffort(progressKey, language);
     const record = (kind: string, verdict: string, passed: boolean) => {
       const entry: Submission = { at: Date.now(), kind, verdict, passed, ...submitted };
       if (!recordSubmission(progressKey, entry)) showNotice("This submission couldn't be saved in this browser.");
       if (isShowing(target)) showSubmissions();
     };
+    let attemptId: string | null = null; // for analytics; only tested code counts
     const onVerdict = (kind: string) => (verdict: ChallengeVerdict) => {
+      if (attemptId) updateAttempt(attemptId, { result: verdict === 'PROVEN' ? 'proven' : 'not_yet' });
       record(kind, verdict === 'PROVEN' ? 'Proven' : 'Not Yet', verdict === 'PROVEN');
       if (verdict === 'PROVEN') recordProgress(progressKey, progressTitle, progressDifficulty, 'proven');
     };
@@ -488,6 +503,7 @@ document.addEventListener('DOMContentLoaded', () => {
       recordProgress(progressKey, progressTitle, progressDifficulty, 'attempted');
       record('Tests', testRun.verdict, testRun.verdict === 'Accepted');
       if (testRun.verdict !== 'Accepted') telemetry.recordFailedSubmission();
+      else attemptId = addAttempt({ slug: progressKey, title: progressTitle, language: submitted.language, ...effort });
       if (testRun.verdict !== 'Accepted' || !isShowing(target)) return;
     } else {
       recordProgress(progressKey, progressTitle, progressDifficulty, 'attempted');
@@ -532,12 +548,14 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!isShowing(target)) return;
 
     if (bugResponse.fallbackRequired || !bugResponse.mutation) {
-      await startBossRound(code, target, bugRequest.language, onVerdict('Boss Round'));
+      await startBossRound(code, target, bugRequest.language, onVerdict('Boss Round'),
+        () => { if (attemptId) updateAttempt(attemptId, { challenge: 'Boss Round' }); });
       return;
     }
 
     // Start the Bug Hunt (bring the code into view in the stacked layout)
     showView('code', true);
+    if (attemptId) updateAttempt(attemptId, { challenge: 'Bug Hunt', rule: bugResponse.mutation.ruleApplied });
     showBugHunt(bugResponse.mutation, target, bugRequest.language, onVerdict('Bug Hunt'));
   }
 
@@ -813,7 +831,8 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   async function startBossRound(
-    code: string, target: ActiveProblem, lang: SupportedLanguage, onVerdict: (verdict: ChallengeVerdict) => void
+    code: string, target: ActiveProblem, lang: SupportedLanguage, onVerdict: (verdict: ChallengeVerdict) => void,
+    onStart: () => void
   ): Promise<void> {
     const prediction = isEnabled('code_runner')
       ? await makePrediction(target.meta, target.caseArgs, cases => runTests(lang, code, target.meta, cases, [],
@@ -836,6 +855,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!isShowing(target)) return;
 
     boss = true;
+    onStart();
     showView('code', true);
     challengePanel.showBoss(challenge.question, challenge.input, async userAnswer => {
       endBoss();
