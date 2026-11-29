@@ -47,9 +47,6 @@
     </div>
 
     <div class="topbar-right">
-      <button class="nav-btn" title="Settings" aria-label="Settings">
-        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.8 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.8-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3.2 14H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 3.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.8 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 20.8 10H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
-      </button>
       <div class="avatar" id="avatar">U</div>
     </div>
   </header>
@@ -59,7 +56,7 @@
     <!-- Left: problem -->
     <div class="col-left" id="problemColumn">
       <section class="panel">
-        <div class="panel-head" role="tablist">
+        <div class="panel-head" role="tablist" aria-label="Problem">
           <button class="tab active" data-tab="description">
             <svg class="icon tab-icon-blue" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/></svg>
             Description
@@ -131,7 +128,7 @@
         title="Drag to resize, double-click to reset"></div>
 
       <section class="panel console-panel" id="consolePanel">
-        <div class="panel-head" role="tablist">
+        <div class="panel-head" role="tablist" aria-label="Tests">
           <button class="tab active" data-ctab="testcase">
             <svg class="icon tab-icon-green" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 12l3 3 5-6"/></svg>
             Testcase

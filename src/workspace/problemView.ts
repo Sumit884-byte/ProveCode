@@ -121,15 +121,43 @@ function renderExamples(cases: TestCase[]): void {
 export function activateTab(attr: 'tab' | 'ctab', name: string): void {
   const pageAttr = attr === 'tab' ? 'page' : 'cpage';
   document.querySelectorAll<HTMLElement>(`[data-${attr}]`).forEach(t =>
-    t.classList.toggle('active', t.dataset[attr] === name));
+    selectTab(t, t.dataset[attr] === name));
   document.querySelectorAll<HTMLElement>(`[data-${pageAttr}]`).forEach(p => {
     p.hidden = p.dataset[pageAttr] !== name;
   });
 }
 
+function selectTab(tab: HTMLElement, selected: boolean): void {
+  tab.classList.toggle('active', selected);
+  tab.setAttribute('aria-selected', String(selected));
+  tab.tabIndex = selected ? 0 : -1; // one Tab stop per group; arrow keys move within it
+}
+
 export function setupTabs(): void {
-  document.querySelectorAll<HTMLElement>('[data-tab]').forEach(t =>
-    t.addEventListener('click', () => activateTab('tab', t.dataset.tab!)));
-  document.querySelectorAll<HTMLElement>('[data-ctab]').forEach(t =>
-    t.addEventListener('click', () => activateTab('ctab', t.dataset.ctab!)));
+  for (const attr of ['tab', 'ctab'] as const) {
+    const tabs = Array.from(document.querySelectorAll<HTMLElement>(`[data-${attr}]`));
+    tabs.forEach((tab, i) => {
+      const name = tab.dataset[attr]!;
+      const page = document.querySelector<HTMLElement>(`[data-${attr === 'tab' ? 'page' : 'cpage'}="${name}"]`)!;
+      tab.id = `${attr}-${name}`;
+      page.id = `${attr}-${name}-panel`;
+      tab.setAttribute('role', 'tab');
+      tab.setAttribute('aria-controls', page.id);
+      page.setAttribute('role', 'tabpanel');
+      page.setAttribute('aria-labelledby', tab.id);
+      selectTab(tab, tab.classList.contains('active'));
+
+      tab.addEventListener('click', () => activateTab(attr, name));
+      tab.addEventListener('keydown', e => {
+        const target = e.key === 'ArrowRight' ? (i + 1) % tabs.length
+          : e.key === 'ArrowLeft' ? (i - 1 + tabs.length) % tabs.length
+          : e.key === 'Home' ? 0
+          : e.key === 'End' ? tabs.length - 1 : -1;
+        if (target < 0) return;
+        e.preventDefault();
+        activateTab(attr, tabs[target].dataset[attr]!);
+        tabs[target].focus();
+      });
+    });
+  }
 }
