@@ -251,7 +251,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const catalog = new CatalogPage(document.getElementById('catalogView')!, {
     onOpenProblem: openProblem,
     onOpenDemo: () => openProblem(DEMO_SLUG),
-    libraryEnabled: () => isEnabled('leetcode_catalog')
+    libraryEnabled: () => isEnabled('leetcode_catalog'),
+    demoButtonEnabled: () => isEnabled('show_demo_button')
   });
 
   // Flag: leetcode_catalog switches the LeetCode library (and every request
@@ -262,7 +263,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const btn = document.getElementById(id);
       if (btn) btn.hidden = !enabled;
     }
-    catalog.refreshLibrary();
+    catalog.applyFlags();
   }
   onFlagsChange(applyLibraryFlag);
 

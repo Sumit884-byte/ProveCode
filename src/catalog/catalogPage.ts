@@ -63,6 +63,8 @@ export interface CatalogOptions {
   onOpenDemo: () => void;
   /** Whether the LeetCode problem library is available (leetcode_catalog flag). */
   libraryEnabled: () => boolean;
+  /** Whether to show the sidebar's Demo challenge button (show_demo_button flag). */
+  demoButtonEnabled: () => boolean;
 }
 
 export class CatalogPage {
@@ -93,16 +95,18 @@ export class CatalogPage {
       onProgressChange(() => this.refreshProgress());
     }
     this.applyUrl();
-    this.refreshLibrary();
+    this.applyFlags();
     this.refreshProgress();
   }
 
   /**
-   * Show or hide everything that depends on LeetCode, loading it the first
-   * time it's enabled. Call again when the leetcode_catalog flag changes.
+   * Apply the flags: show or hide the Demo challenge button, and everything
+   * that depends on LeetCode, loading it the first time it's enabled. Call
+   * again when flags change.
    */
-  refreshLibrary(): void {
+  applyFlags(): void {
     if (!this.started) return;
+    this.root.querySelector<HTMLElement>('[data-demo-button]')!.hidden = !this.options.demoButtonEnabled();
     const enabled = this.options.libraryEnabled();
     this.root.classList.toggle('library-off', !enabled);
     if (enabled && !this.libraryLoaded) {
@@ -196,7 +200,7 @@ export class CatalogPage {
       <div class="cat-layout">
         <aside class="cat-side" aria-label="Sections">
           <a class="cat-side-item active" href="./">${I('<path d="M4 19V5M8 19V5M12 19l4-14 4 14"/>')}Library</a>
-          <button class="cat-side-item" data-demo>${I('<path d="M5 12l5 5L20 7"/>')}Demo challenge</button>
+          <button class="cat-side-item" data-demo data-demo-button>${I('<path d="M5 12l5 5L20 7"/>')}Demo challenge</button>
           <button class="cat-side-item" data-random data-library>${I('<path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/>')}Random problem</button>
           <div class="cat-side-sep"></div>
           <p class="cat-side-note">Your progress is saved in this browser. Prove a problem by passing its Bug Hunt.</p>

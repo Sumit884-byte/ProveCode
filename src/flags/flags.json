@@ -23,5 +23,10 @@
     "enabled": true,
     "value": null,
     "description": "Kill switch for the LeetCode problem library. Off: only the built-in demo problem is offered (e.g. if LeetCode blocks the proxy)."
+  },
+  "show_demo_button": {
+    "enabled": true,
+    "value": null,
+    "description": "Show the Demo challenge button in the catalog sidebar (desktop). The Start here card always stays."
   }
 }

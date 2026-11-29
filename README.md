@@ -69,6 +69,7 @@ All flags and their defaults are defined in [`src/flags/flags.json`](src/flags/f
 | `runnable_languages` | Which languages may run (e.g. roll a language out or pull it back) |
 | `bug_hunt_seconds` | Bug Hunt time limit (15–600 s) |
 | `leetcode_catalog` | Kill switch for the LeetCode library (demo problem only) |
+| `show_demo_button` | Show the Demo challenge button in the catalog sidebar (desktop) |
 
 Flags are evaluated per learner: Flagsmith receives an anonymous id plus the traits `proven_count`, `attempted_count` and `preferred_language`, so you can use segments and percentage rollouts.
 
