@@ -13,7 +13,7 @@ import './styles/app.css';
 import { addRunSubmitShortcuts, createEditor, setEditorLanguage } from "./workspace/editor";
 import { LANGUAGE_LABELS, createLanguagePicker } from "./workspace/languagePicker";
 import { ProblemDrawer } from "./workspace/problemDrawer";
-import { ActiveProblem, DEMO_PROBLEM, DEMO_SLUG, DEMO_STARTER_CODE, fromLeetCode, paramNames, starterCode } from "./workspace/problem";
+import { ActiveProblem, DEMO_PROBLEM, DEMO_SLUG, DEMO_STARTER_CODE, fromLeetCode, paramNames, starterCode, storageKey } from "./workspace/problem";
 import {
   activateTab, clearProblemPanels, renderDescription, renderLoadError, renderLoading, renderProblemHints,
   renderTestcases, resetProblemPanels, setHeader, setupTabs
@@ -29,6 +29,7 @@ import { ProblemSummary, fetchProblem, fetchRandomSlug } from "./leetcode/api";
 
 // Code runner (Piston backend)
 import { RunResult, runTests } from "./runner/run";
+import { unsupportedReason } from "./runner/harness";
 import { renderPending, renderRunResult } from "./runner/resultView";
 
 // Catalog (home) page
@@ -36,6 +37,7 @@ import { CatalogPage } from "./catalog/catalogPage";
 
 // Learner progress, identity and feature flags (Flagsmith)
 import { onProgressChange, recordProgress } from "./learner/progress";
+import { loadDraft, loadLanguage, saveDraft, saveLanguage } from "./learner/drafts";
 import { learnerId, learnerTraits } from "./learner/identity";
 import { getList, initFlags, isEnabled, onFlagsChange, setTraits } from "./flags";
 
@@ -90,7 +92,10 @@ document.addEventListener('DOMContentLoaded', () => {
   const editor = createEditor(document.getElementById('editor')!, DEMO_STARTER_CODE);
 
   document.getElementById('resetBtn')?.addEventListener('click', () => {
-    if (confirm("Reset the editor to the starter code?")) editor.setValue(starterCode(problem, language));
+    if (confirm("Reset the editor to the starter code?")) {
+      saveDraft(storageKey(problem), language, null);
+      showCode();
+    }
   });
 
   // ============================================================================
@@ -98,7 +103,10 @@ document.addEventListener('DOMContentLoaded', () => {
   // ============================================================================
 
   let problem: ActiveProblem = DEMO_PROBLEM;
-  let language: SupportedLanguage = "typescript";
+  const savedLanguage = loadLanguage();
+  let language: SupportedLanguage = savedLanguage && Object.keys(LANGUAGE_LABELS).includes(savedLanguage)
+    ? savedLanguage as SupportedLanguage : "typescript";
+  setEditorLanguage(editor, language);
   let loadToken = 0;
   // Slug of the problem most recently asked for ('demo' for the demo), which
   // may still be loading while `problem` shows the previous one.
@@ -128,6 +136,45 @@ document.addEventListener('DOMContentLoaded', () => {
     return t;
   }
 
+  // Drafts are saved on every edit the learner makes, but never while a
+  // problem loads or the editor shows injected bugs.
+  let settingCode = false;
+  const saveState = document.getElementById('saveState')!;
+
+  function setEditorCode(code: string): void {
+    settingCode = true;
+    try {
+      editor.setValue(code);
+    } finally {
+      settingCode = false;
+    }
+  }
+
+  /** Show the learner's draft for this problem and language, or the starter code. */
+  function showCode(): void {
+    const draft = loadDraft(storageKey(problem), language);
+    setEditorCode(draft ?? starterCode(problem, language));
+    saveState.textContent = draft === null ? '' : 'Saved in this browser';
+    updateCodeNote();
+  }
+
+  editor.onDidChangeModelContent(() => {
+    if (settingCode || !loaded || hunt) return;
+    const code = editor.getValue();
+    const saved = saveDraft(storageKey(problem), language, code === starterCode(problem, language) ? null : code);
+    saveState.textContent = saved ? 'Saved in this browser' : "Couldn't save your code in this browser";
+  });
+
+  /** Say up front when this problem can't be run in this language. */
+  function updateCodeNote(): void {
+    const note = document.getElementById('codeNote')!;
+    const reason = loaded && isEnabled('code_runner')
+      ? unsupportedReason(language, problem.meta, getList('runnable_languages')) : null;
+    note.textContent = reason ?? '';
+    note.hidden = !reason;
+  }
+  onFlagsChange(updateCodeNote);
+
   /** Enable only what makes sense right now; the code is locked while it's being judged or hunted. */
   function updateControls(): void {
     const locked = !loaded || submitting || hunt !== null;
@@ -147,8 +194,8 @@ document.addEventListener('DOMContentLoaded', () => {
   function endHunt(): void {
     if (!hunt) return;
     hunt.cancel();
+    setEditorCode(huntCode);
     hunt = null;
-    editor.setValue(huntCode);
     updateControls();
   }
 
@@ -248,10 +295,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const shownSlug = problem.leetcode ? problem.leetcode.slug : (problem === DEMO_PROBLEM && requestedSlug ? DEMO_SLUG : null);
     if (slug === shownSlug) {
       // Back/forward to the problem still on screen while another one was
-      // loading: cancel that load and restore the view, keeping the code.
+      // loading: cancel that load and restore the view.
       loadToken++;
       requestedSlug = slug;
-      activateProblem(problem, true);
+      activateProblem(problem, false);
     } else if (slug === DEMO_SLUG) {
       showDemoProblem();
     } else if (!isEnabled('leetcode_catalog')) {
@@ -346,7 +393,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Track progress for the problem as it was when submitted, even if the
     // learner switches problems before grading finishes.
-    const progressKey = problem.leetcode ? problem.leetcode.slug : '__demo__';
+    const progressKey = storageKey(problem);
     const progressTitle = problem.title;
     const progressDifficulty = problem.difficulty;
     const onVerdict = (verdict: ChallengeVerdict) => {
@@ -453,15 +500,14 @@ document.addEventListener('DOMContentLoaded', () => {
   // Language and problem switching
   // ============================================================================
 
-  /** Language picked in the menu; false if the learner keeps their code instead. */
+  /** Language picked in the menu. Each language keeps its own draft. */
   function switchLanguage(newLang: SupportedLanguage): boolean {
-    const current = editor.getValue();
-    const untouched = current.trim() === '' || current === starterCode(problem, language);
-    if (!untouched && !confirm(`Switch to ${LANGUAGE_LABELS[newLang]}? Your ${LANGUAGE_LABELS[language]} code will be replaced with the ${LANGUAGE_LABELS[newLang]} starter code.`)) return false;
+    if (!loaded || submitting || hunt) return false;
     language = newLang;
+    saveLanguage(newLang);
     setTraits(learnerTraits(newLang));
     setEditorLanguage(editor, newLang);
-    editor.setValue(starterCode(problem, newLang));
+    showCode();
     return true;
   }
 
@@ -511,10 +557,10 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   /** Show a fully loaded problem: description, hints, testcases, editor. */
-  function activateProblem(next: ActiveProblem, keepEditor = false): void {
+  function activateProblem(next: ActiveProblem, newAttempt = true): void {
     problem = next;
     loaded = true;
-    if (!keepEditor) telemetry = startTelemetry();
+    if (newAttempt) telemetry = startTelemetry();
     const detail = next.leetcode;
 
     setHeader(
@@ -532,7 +578,7 @@ document.addEventListener('DOMContentLoaded', () => {
     activateTab('tab', 'description');
     activateTab('ctab', 'testcase');
 
-    if (!keepEditor) editor.setValue(starterCode(next, language));
+    showCode();
     setProblemUrl(detail ? detail.slug : null);
     drawer.setActive(detail ? detail.slug : null);
     updateControls();
@@ -552,7 +598,9 @@ document.addEventListener('DOMContentLoaded', () => {
     loaded = false;
     updateControls();
     clearProblemPanels();
-    editor.setValue('');
+    setEditorCode('');
+    saveState.textContent = '';
+    updateCodeNote();
     setHeader(summary ? `${summary.frontendId}. ${summary.title}` : 'Loading…', summary?.difficulty ?? null, summary?.tags ?? [], null);
     renderLoading();
     activateTab('tab', 'description');
@@ -613,7 +661,7 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     }, bugHuntSeconds());
 
-    hunt = bugHunt;
+    hunt = bugHunt; // before start(), so the injected bug isn't saved as a draft
     bugHunt.start(mutation);
     updateControls();
   }

@@ -30,6 +30,14 @@ export const DEMO_STARTER_CODE = `function findMax(arr: number[]): number {
   return max;
 }`;
 
+const DEMO_SNIPPETS: Record<SupportedLanguage, string> = {
+  typescript: DEMO_STARTER_CODE,
+  javascript: "/**\n * @param {number[]} arr\n * @return {number}\n */\nvar findMax = function(arr) {\n    \n};",
+  python: "class Solution:\n    def findMax(self, arr: List[int]) -> int:\n        ",
+  java: "class Solution {\n    public int findMax(int[] arr) {\n        \n    }\n}",
+  cpp: "class Solution {\npublic:\n    int findMax(vector<int>& arr) {\n        \n    }\n};"
+};
+
 export const DEMO_PROBLEM: ActiveProblem = {
   id: "prob-001",
   title: "Find Maximum in Array",
@@ -60,10 +68,15 @@ export function fromLeetCode(detail: ProblemDetail, listIndex: number): ActivePr
   };
 }
 
-/** Starter code for a language (LeetCode snippet, or the demo's TypeScript). */
+/** Key for a problem's saved data: its slug ('__demo__' can't clash with one). */
+export function storageKey(problem: ActiveProblem): string {
+  return problem.leetcode ? problem.leetcode.slug : '__demo__';
+}
+
+/** Starter code for a language (LeetCode's snippet, or the demo's own). */
 export function starterCode(problem: ActiveProblem, language: SupportedLanguage): string {
   if (problem.leetcode) return problem.leetcode.snippets[language] ?? '';
-  return language === 'typescript' ? DEMO_STARTER_CODE : '';
+  return DEMO_SNIPPETS[language];
 }
 
 /** Names shown beside each argument in testcases and results. */
