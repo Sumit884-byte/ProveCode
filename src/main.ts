@@ -20,6 +20,7 @@ import {
 } from "./workspace/problemView";
 import { showHint, showNotice, showVerdict } from "./workspace/feedback";
 import { applyBugHuntCopy, bugHuntSeconds } from "./workspace/bugHuntTime";
+import { setupSplitters } from "./workspace/splitters";
 import { revealPanel } from "./ui/dom";
 
 // LeetCode problem source
@@ -131,6 +132,7 @@ document.addEventListener('DOMContentLoaded', () => {
   createLanguagePicker(document.getElementById('langSlot') ?? document.body, () => language, switchLanguage);
   setupProblemNavigation();
   setupTabs();
+  setupSplitters();
   const avatar = document.getElementById('avatar');
   if (avatar) avatar.title = userId;
 

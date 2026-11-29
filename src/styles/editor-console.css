@@ -1,7 +1,7 @@
 /* Code panel and Testcase console */
 
 /* Code panel */
-.code-panel { flex: 1 1 65%; }
+.code-panel { flex: 1 1 0; }
 .code-toolbar {
   height: 34px; flex: none; display: flex; align-items: center; gap: 8px;
   padding: 0 8px; border-bottom: 1px solid var(--border); color: var(--muted);
@@ -22,7 +22,7 @@
 }
 
 /* Console panel */
-.console-panel { flex: 0 0 35%; }
+.console-panel { flex: 0 0 clamp(110px, var(--console-size, 35%), calc(100% - 208px)); }
 .case-chips { display: flex; gap: 8px; margin-bottom: 14px; }
 .case-chip { padding: 4px 12px; border-radius: 6px; color: var(--muted); }
 .case-chip:hover { background: var(--chip); }

@@ -21,8 +21,10 @@
   html, body { height: auto; }
   body { overflow: auto; min-height: 100%; }
   .topbar { position: sticky; top: 0; z-index: 900; background: var(--bg); }
-  .workspace { flex-direction: column; }
+  .workspace { flex-direction: column; gap: 8px; }
   .col-left, .col-right { flex: none; }
+  .col-right { gap: 8px; }
+  .splitter { display: none; }
   .panel-body { overflow: visible; }
   .code-panel { flex: none; height: 62vh; min-height: 340px; }
   .console-panel { flex: none; }

@@ -37,7 +37,7 @@ src/
   mocks/                Day-1 mock responses used by the demo problem
 
   catalog/              Home page: problem catalog, daily-problem calendar, progress ring
-  workspace/            Problem page: editor, language picker, problem panels, drawer, feedback
+  workspace/            Problem page: editor, language picker, resizable panels, drawer, feedback
   runner/               Running code: test harness, Piston client, TypeScript compile, results view
   leetcode/             LeetCode client: problem list, details, counts, daily problem
   learner/              Anonymous learner id and local progress (attempted / proven)
