@@ -40,7 +40,7 @@ src/
   workspace/            Problem page: editor, language picker, resizable panels, drawer, feedback
   runner/               Running code: test harness, Piston client, TypeScript compile, results view
   leetcode/             LeetCode client: problem list, details, counts, daily problem
-  learner/              Anonymous learner id and local progress (attempted / proven)
+  learner/              Anonymous learner id and local data: progress, drafts, submissions
   flags/                Feature flags: Flagsmith client and flag definitions (flags.json)
   ui/                   Shared UI helpers: popover menu, DOM helpers
   styles/               Workspace CSS, imported in cascade order through styles/app.css
@@ -53,8 +53,10 @@ docker-compose.yml      Piston code runner
 
 - **Routing.** Without a `?problem=` parameter you get the catalog. `?problem=demo` opens the built-in demo problem, and `?problem=<slug>` opens a LeetCode problem. Back and forward work between them.
 - **Run.** In `runner/`, your code is wrapped in a driver for its language. The driver reads the test cases on stdin and converts `ListNode`/`TreeNode` arguments. It supports functions that change their input in place and "design a class" problems. Piston runs the program, and the results are compared with the expected outputs (JSON-aware, 1e-5 tolerance for floating-point numbers). TypeScript is type-checked and compiled in the browser by Monaco's TypeScript worker, then run on Node. Supported languages: JavaScript, TypeScript and Python. Java and C++ aren't supported yet.
-- **Submit.** It runs the tests first. If they pass, person2's engine injects a bug, and the bug is itself run to check that it really breaks a test. Then the Bug Hunt starts. If no fair bug is found, you get the Boss Round instead.
-- **Progress.** Stored in `localStorage` for now (there are no accounts yet).
+- **Submit.** It runs the example tests first; code that can't be tested isn't submitted. If they pass, person2's engine injects bugs into your code and really runs each one until it finds one that breaks a test. Then the Bug Hunt starts, with the editor locked; your own code comes back when it ends. If no fair bug is found, you get the Boss Round instead.
+- **Custom testcases.** You can add up to five per problem. They're checked against the problem's signature before Run uses them. Submit only uses the examples.
+- **Catalog filters** are kept in the URL, so a filtered view can be shared and Back restores it.
+- **Saved data.** Progress, code drafts (per problem and language), custom testcases, submission history and panel sizes are stored in `localStorage` for now (there are no accounts yet).
 
 ## Feature flags (Flagsmith)
 
