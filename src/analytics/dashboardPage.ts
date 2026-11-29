@@ -74,7 +74,7 @@ export class DashboardPage {
     this.tooltip.hidden = true;
 
     const main = el("main", "dash-main");
-    main.append(this.header(sample));
+    main.append(this.header(sample), this.chips(summary, sample));
     if (sample) {
       const banner = el("div", "dash-banner");
       banner.append(el("strong", undefined, "Sample data. "),
@@ -89,29 +89,35 @@ export class DashboardPage {
       main.append(this.cards(summary), charts, this.log(summary));
     }
     main.append(this.about(sample, all.length > 0));
-    this.root.replaceChildren(this.nav(summary, sample), main, this.tooltip);
+    this.root.replaceChildren(this.nav(), main, this.tooltip);
   }
 
   // --------------------------------------------------------------------------
   // Header
   // --------------------------------------------------------------------------
 
-  private nav(summary: Summary, sample: boolean): HTMLElement {
-    const nav = el("header", "dash-nav");
-    const brand = link("dash-brand", "./", "", this.options.onHome);
+  /** The same top bar as the problem list (styles in catalog.css). */
+  private nav(): HTMLElement {
+    const nav = el("nav", "cat-nav");
+    nav.setAttribute("aria-label", "Main");
+    const brand = link("brand", "./", "", this.options.onHome);
     brand.setAttribute("aria-label", "ProveCode home");
-    const mark = el("span", "brand-mark", "✓");
-    mark.setAttribute("aria-hidden", "true");
-    const name = el("span", "dash-brand-name", "ProveCode");
-    name.append(el("small", undefined, "Mastery analytics"));
-    brand.append(mark, name);
-
-    const tabs = el("nav", "dash-tabs");
-    tabs.setAttribute("aria-label", "Main");
-    const current = el("span", "active", "Analytics");
+    brand.innerHTML = `
+      <span class="brand-mark"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg></span>
+      <span class="brand-name">ProveCode</span>`;
+    const links = el("div", "cat-nav-links");
+    const current = link("cat-nav-link active", "?view=analytics", "Analytics", () => window.scrollTo(0, 0));
     current.setAttribute("aria-current", "page");
-    tabs.append(link("", "./", "Practice", this.options.onHome), current);
+    links.append(link("cat-nav-link", "./", "Problems", this.options.onHome), current);
+    const right = el("div", "cat-nav-right");
+    const avatar = el("div", "avatar", "U");
+    avatar.title = "Progress is saved in this browser";
+    right.append(avatar);
+    nav.append(brand, links, right);
+    return nav;
+  }
 
+  private chips(summary: Summary, sample: boolean): HTMLElement {
     const typed = summary.attempts.reduce((n, a) => n + a.typedChars, 0);
     const pasted = summary.attempts.reduce((n, a) => n + a.pastedChars, 0);
     const switches = summary.attempts.reduce((n, a) => n + a.tabSwitches, 0);
@@ -122,8 +128,7 @@ export class DashboardPage {
       el("span", "dash-chip", `Tab switches: ${switches.toLocaleString()}`),
       el("span", "dash-chip", `AI setting: ${!aiConfigured() || aiSetting() === "off" ? "off"
         : aiSetting() === "device" ? "on this device only" : "Firebase hybrid"}`));
-    nav.append(brand, tabs, chips);
-    return nav;
+    return chips;
   }
 
   private header(sample: boolean): HTMLElement {
