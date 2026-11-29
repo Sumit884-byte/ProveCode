@@ -189,8 +189,63 @@ async function loadProblem(slug: string): Promise<ProblemDetail> {
   };
 }
 
-/**
- * LeetCode gives example inputs as newline-separated values (one line per
+const countCache = new Map<string, Promise<Record<string, number>>>();
+
+export function fetchCounts(sets: Record<string, ProblemFilters>): Promise<Record<string, number>> {
+  const key = JSON.stringify(sets);
+  let cached = countCache.get(key);
+  if (!cached) {
+    const names = Object.keys(sets);
+    const vars = names.map((_, i) => `$c${i}: String, $f${i}: QuestionListFilterInput`).join(", ");
+    const fields = names.map((_, i) =>
+      `n${i}: questionList(categorySlug: $c${i}, limit: 1, skip: 0, filters: $f${i}) { totalNum }`).join("\n");
+    const variables: Record<string, unknown> = {};
+    names.forEach((name, i) => {
+      variables[`c${i}`] = sets[name].category ?? "";
+      variables[`f${i}`] = toFilterInput(sets[name]);
+    });
+    cached = gql<Record<string, { totalNum: number }>>(`query counts(${vars}) {\n${fields}\n}`, variables)
+      .then(data => Object.fromEntries(names.map((name, i) => [name, data[`n${i}`].totalNum])));
+    countCache.set(key, cached);
+    cached.catch(() => countCache.delete(key));
+  }
+  return cached;
+}
+
+const RANDOM_QUERY = `
+query random($categorySlug: String, $filters: QuestionListFilterInput) {
+  randomQuestion(categorySlug: $categorySlug, filters: $filters) { titleSlug }
+}`;
+
+/** Slug of a random problem matching the filters. */
+export async function fetchRandomSlug(f: ProblemFilters = {}): Promise<string> {
+  const { orderBy, sortOrder, ...rest } = f;
+  const data = await gql<{ randomQuestion: { titleSlug: string } | null }>(RANDOM_QUERY, {
+    categorySlug: rest.category ?? "",
+    filters: toFilterInput(rest)
+  });
+  if (!data.randomQuestion) throw new Error("No problem matches these filters");
+  return data.randomQuestion.titleSlug;
+}
+
+export interface DailyChallenge {
+  date: string; // YYYY-MM-DD (UTC)
+  problem: Pick<ProblemSummary, "frontendId" | "title" | "slug" | "difficulty">;
+}
+
+/** Today's daily challenge problem. */
+export async function fetchDaily(): Promise<DailyChallenge> {
+  const data = await gql<{ activeDailyCodingChallengeQuestion: any }>(
+    `{ activeDailyCodingChallengeQuestion { date question { questionFrontendId title titleSlug difficulty } } }`, {}
+  );
+  const d = data.activeDailyCodingChallengeQuestion;
+  return {
+    date: d.date,
+    problem: { frontendId: d.question.questionFrontendId, title: d.question.title, slug: d.question.titleSlug, difficulty: d.question.difficulty }
+  };
+}
+
+/** LeetCode gives example inputs as newline-separated values (one line per
  * parameter) and only states the expected outputs inside the description
  * HTML, so outputs are matched up from the "Output:" lines in the content.
  */
@@ -240,74 +295,4 @@ function expectedAnswer(output: string, meta: ProblemMeta | null): string {
 
 function extractOutputs(text: string): string[] {
   return Array.from(text.matchAll(/Output:?\s*([^\n]+)/g), m => m[1].trim());
-}
-
-// ----------------------------------------------------------------------------
-// Counts and random picks
-// ----------------------------------------------------------------------------
-
-const countCache = new Map<string, Promise<Record<string, number>>>();
-
-/**
- * Number of problems matching each named filter set, fetched in a single
- * request (one aliased questionList per entry).
- */
-export function fetchCounts(sets: Record<string, ProblemFilters>): Promise<Record<string, number>> {
-  const key = JSON.stringify(sets);
-  let cached = countCache.get(key);
-  if (!cached) {
-    const names = Object.keys(sets);
-    const vars = names.map((_, i) => `$c${i}: String, $f${i}: QuestionListFilterInput`).join(", ");
-    const fields = names.map((_, i) =>
-      `n${i}: questionList(categorySlug: $c${i}, limit: 1, skip: 0, filters: $f${i}) { totalNum }`).join("\n");
-    const variables: Record<string, unknown> = {};
-    names.forEach((name, i) => {
-      variables[`c${i}`] = sets[name].category ?? "";
-      variables[`f${i}`] = toFilterInput(sets[name]);
-    });
-    cached = gql<Record<string, { totalNum: number }>>(`query counts(${vars}) {\n${fields}\n}`, variables)
-      .then(data => Object.fromEntries(names.map((name, i) => [name, data[`n${i}`].totalNum])));
-    countCache.set(key, cached);
-    cached.catch(() => countCache.delete(key));
-  }
-  return cached;
-}
-
-const RANDOM_QUERY = `
-query random($categorySlug: String, $filters: QuestionListFilterInput) {
-  randomQuestion(categorySlug: $categorySlug, filters: $filters) { titleSlug }
-}`;
-
-/** Slug of a random problem matching the filters. */
-export async function fetchRandomSlug(f: ProblemFilters = {}): Promise<string> {
-  const { orderBy, sortOrder, ...rest } = f;
-  const data = await gql<{ randomQuestion: { titleSlug: string } | null }>(RANDOM_QUERY, {
-    categorySlug: rest.category ?? "",
-    filters: toFilterInput(rest)
-  });
-  if (!data.randomQuestion) throw new Error("No problem matches these filters");
-  return data.randomQuestion.titleSlug;
-}
-
-export interface DailyChallenge {
-  date: string; // YYYY-MM-DD (UTC)
-  problem: Pick<ProblemSummary, "frontendId" | "title" | "slug" | "difficulty">;
-}
-
-/** Today's daily challenge problem. */
-export async function fetchDaily(): Promise<DailyChallenge> {
-  const data = await gql<{ activeDailyCodingChallengeQuestion: any }>(
-    `{ activeDailyCodingChallengeQuestion { date question { questionFrontendId title titleSlug difficulty } } }`, {},
-    Promise.resolve({
-      activeDailyCodingChallengeQuestion: {
-        date: new Date().toISOString().split('T')[0],
-        question: { questionFrontendId: "1", title: "Two Sum", titleSlug: "two-sum", difficulty: "Easy" }
-      }
-    })
-  );
-  const d = data.activeDailyCodingChallengeQuestion;
-  return {
-    date: d.date,
-    problem: { frontendId: d.question.questionFrontendId, title: d.question.title, slug: d.question.titleSlug, difficulty: d.question.difficulty }
-  };
 }

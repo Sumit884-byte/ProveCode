@@ -8,3 +8,6 @@ backend/piston-packages/
 .env.local
 .env.*.local
 demo/
+
+.vercel
+.env*
