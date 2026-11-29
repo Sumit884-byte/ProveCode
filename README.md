@@ -40,10 +40,11 @@ src/
   mocks/                Day-1 mock responses used by the demo problem
 
   catalog/              Home page: problem catalog, daily-problem calendar, progress ring
+  analytics/            Analytics page: calculations, charts and labeled sample data
   workspace/            Problem page: editor, language picker, resizable panels, drawer, feedback
   runner/               Running code: test harness, Piston client, TypeScript compile, results view
   leetcode/             LeetCode client: problem list, details, counts, daily problem
-  learner/              Anonymous learner id and local data: progress, drafts, submissions
+  learner/              Anonymous learner id and local data: progress, drafts, submissions, attempts
   flags/                Feature flags: Flagsmith client and flag definitions (flags.json)
   ui/                   Shared UI helpers: popover menu, DOM helpers
   styles/               Workspace CSS, imported in cascade order through styles/app.css
@@ -63,7 +64,8 @@ docker-compose.yml      Piston code runner
 - **Phones and tablets** show one view at a time: Problem, Code or Tests. `?tab=hints` and `?tab=submissions` link straight to those tabs.
 - **Custom testcases.** You can add up to five per problem. They're checked against the problem's signature before Run uses them. Submit only uses the examples.
 - **Catalog filters** are kept in the URL, so a filtered view can be shared and Back restores it.
-- **Saved data.** Progress, code drafts (per problem and language), custom testcases, submission history and panel sizes are stored in `localStorage` for now (there are no accounts yet).
+- **Analytics** (`?view=analytics`). Each accepted submission is one attempt, in exactly one group: *Proven, no signals*, *Worth a review* (60% or more of the entered characters pasted, or left the tab 2 or more times) or *Still practicing*. Signals can't show who or what wrote the code, including whether AI did, and they don't affect grading. Only counts are saved, never pasted text. Copying or moving code within the editor doesn't change them, and cleared code that's restored gets its counts back. They run in the browser, so a learner can avoid or edit them. `&sample=1` shows made-up data, always labeled as such.
+- **Saved data.** Progress, code drafts (per problem and language), custom testcases, submission history, analytics counts and panel sizes are stored in `localStorage` for now (there are no accounts yet).
 
 ## Hybrid AI (Firebase AI Logic)
 
