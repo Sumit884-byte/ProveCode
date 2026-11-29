@@ -32,7 +32,7 @@ export class ChallengePanel {
     line.input.type = 'number';
     line.input.min = '1';
     line.input.max = String(model.getLineCount());
-    line.input.placeholder = 'Click a line';
+    line.input.placeholder = 'Line';
     const fix = field('input', 'huntFix', 'Your fix for that line') as Field<HTMLInputElement>;
     fix.input.autocomplete = 'off';
     fix.input.spellcheck = false;
