@@ -50,8 +50,23 @@ function keepDebugTokenOut(): Plugin {
   };
 }
 
+/**
+ * VITE_ values can end up in the browser, so a secret key must never be one.
+ * Clerk's (and Stripe's) secret keys start with sk_test_ or sk_live_.
+ */
+function refuseSecretKeys(): Plugin {
+  return {
+    name: 'refuse-secret-keys',
+    configResolved(config) {
+      const secret = Object.entries(loadEnv(config.mode, config.envDir || config.root, 'VITE_'))
+        .find(([, value]) => /^\s*sk_(test|live)_/.test(value));
+      if (secret) throw new Error(`${secret[0]} is a secret key (sk_...), which would be public. Use the publishable key (pk_...).`);
+    }
+  };
+}
+
 export default defineConfig({
-  plugins: [keepDebugTokenOut()],
+  plugins: [keepDebugTokenOut(), refuseSecretKeys()],
   server: { proxy: apiProxy },
   preview: { proxy: apiProxy }
 });

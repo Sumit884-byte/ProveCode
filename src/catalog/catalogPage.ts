@@ -10,6 +10,7 @@ import {
   fetchCounts, fetchDaily, fetchProblemList, fetchRandomSlug
 } from "../leetcode/api";
 import { onProgressChange, progressStats, progressStatus } from "../learner/progress";
+import { mountAccount } from "../auth/clerk";
 import { showMenu } from "../ui/menu";
 
 const PAGE_SIZE = 50;
@@ -264,6 +265,7 @@ export class CatalogPage {
         </aside>
       </div>`;
 
+    mountAccount(this.root.querySelector<HTMLElement>('.avatar'));
     this.rowsEl = this.root.querySelector('[data-rows]')!;
     this.statusEl = this.root.querySelector('[data-status]')!;
     this.solvedEl = this.root.querySelector('[data-solved] span')!;

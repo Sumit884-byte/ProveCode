@@ -6,6 +6,7 @@
 
 import "./dashboard.css";
 import { aiConfigured, aiSetting } from "../ai/hybrid";
+import { mountAccount } from "../auth/clerk";
 import type { BugRuleType } from "../contracts";
 import { Attempt, clearAnalytics, loadAttempts } from "../learner/attempts";
 import { el } from "../ui/dom";
@@ -90,6 +91,7 @@ export class DashboardPage {
     }
     main.append(this.about(sample, all.length > 0));
     this.root.replaceChildren(this.nav(), main, this.tooltip);
+    mountAccount(this.root.querySelector<HTMLElement>('.avatar'));
   }
 
   // --------------------------------------------------------------------------

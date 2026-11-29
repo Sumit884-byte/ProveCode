@@ -8,6 +8,7 @@
   .nav-btn, .icon-btn { min-width: 40px; min-height: 40px; justify-content: center; }
   .topbar .brand { min-width: 40px; min-height: 40px; }
   .action { height: 40px; }
+  .sign-in { min-height: 40px; }
   .case-chip { padding: 8px 14px; }
   select, .lang-btn, .challenge button, .challenge input { min-height: 40px; }
   .challenge input, .challenge textarea { font-size: 16px; } /* smaller makes iOS zoom in */
@@ -62,7 +63,8 @@
   .action { padding: 0 12px; }
   .action.hint .action-label, .action.run .action-label { display: none; }
   #shuffleBtn { display: none; }
-  .avatar { margin-left: 0; }
+  .avatar, .account { margin-left: 0; }
+  .sign-in { padding: 4px 8px; }
   body:not(.view-catalog) .view-switch { top: 52px; padding: 2px 6px 6px; }
   .workspace { padding: 0 6px 6px; gap: 6px; }
   .panel-body { padding: 14px 14px 20px; }

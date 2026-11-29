@@ -46,6 +46,7 @@ import { onProgressChange, recordProgress } from "./learner/progress";
 import { loadDraft, loadLanguage, saveDraft, saveLanguage } from "./learner/drafts";
 import { Submission, loadSubmissions, recordSubmission } from "./learner/submissions";
 import { addAttempt, loadEffort, saveEffort, updateAttempt } from "./learner/attempts";
+import { mountAccount } from "./auth/clerk";
 import { learnerId, learnerTraits } from "./learner/identity";
 import { getList, initFlags, isEnabled, onFlagsChange, setTraits } from "./flags";
 
@@ -272,6 +273,7 @@ document.addEventListener('DOMContentLoaded', () => {
   updateControls();
   const avatar = document.getElementById('avatar');
   if (avatar) avatar.title = userId;
+  mountAccount(avatar);
 
   // ============================================================================
   // Routing: no ?problem → catalog, ?view=analytics → analytics, ?problem=demo → demo, ?problem=<slug> → LeetCode
