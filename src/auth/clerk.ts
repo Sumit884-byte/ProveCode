@@ -125,3 +125,19 @@ export async function mountAccount(slot: HTMLElement | null): Promise<void> {
     console.warn('Sign-in is unavailable:', (err as Error).message);
   }
 }
+
+/**
+ * Returns the loaded Clerk instance if Clerk is configured and loaded,
+ * or null if Clerk is not configured / failed to load.
+ * Used to wire Clerk user identity into Flagsmith without altering auth flow.
+ */
+export async function getClerkInstance(): Promise<import('@clerk/clerk-js').Clerk | null> {
+  if (!KEY) return null;
+  const domain = clerkDomain();
+  if (!domain) return null;
+  try {
+    return await loadClerk(domain);
+  } catch {
+    return null;
+  }
+}

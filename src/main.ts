@@ -46,7 +46,8 @@ import { onProgressChange, recordProgress } from "./learner/progress";
 import { loadDraft, loadLanguage, saveDraft, saveLanguage } from "./learner/drafts";
 import { Submission, loadSubmissions, recordSubmission } from "./learner/submissions";
 import { addAttempt, loadEffort, saveEffort, updateAttempt } from "./learner/attempts";
-import { mountAccount } from "./auth/clerk";
+import { mountAccount, getClerkInstance } from "./auth/clerk";
+import { bindClerkToFlagsmith } from "./auth/clerkFlagsmith";
 import { learnerId, learnerTraits } from "./learner/identity";
 import { getList, initFlags, isEnabled, onFlagsChange, setTraits } from "./flags";
 
@@ -275,6 +276,11 @@ document.addEventListener('DOMContentLoaded', () => {
   const avatar = document.getElementById('avatar');
   if (avatar) avatar.title = userId;
   mountAccount(avatar);
+  // Wire Clerk identity into Flagsmith after Clerk loads (non-blocking).
+  // Guest/anonymous mode stays seamless when no user is signed in.
+  getClerkInstance().then(clerk => {
+    if (clerk) bindClerkToFlagsmith(clerk, language);
+  }).catch(() => { /* Clerk unavailable or not configured — ignore */ });
 
   // ============================================================================
   // Routing: no ?problem → catalog, ?view=analytics → analytics, ?problem=demo → demo, ?problem=<slug> → LeetCode
