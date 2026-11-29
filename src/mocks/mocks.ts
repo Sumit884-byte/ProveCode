@@ -58,6 +58,7 @@ export const mockAdaptiveHintResponse: AdaptiveHintResponse = {
 // Mock BossRoundChallenge
 export const mockBossRoundChallenge: BossRoundChallenge = {
   challengeId: "boss-001",
+  input: "[]",
   question: "What happens if you pass an empty array [] to your findMax function? How should it behave?",
   expectedConcept: "Edge case handling - should return a default value or throw an appropriate error",
   executedOn: "CLOUD_GEMINI"

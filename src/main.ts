@@ -56,35 +56,26 @@ import { BugInjectionEngine, MutationVerifier } from "./person2";
 
 // Person 3 imports
 import {
-  FirebaseAILogic,
+  ChallengeGrader,
   AdaptiveHintGenerator
 } from "./person3";
 
+// Challenges
+import { makePrediction } from "./challenges/predictOutput";
+import { ChallengePanel, HuntAnswer } from "./workspace/challengePanel";
+
 // Shared types from contracts
 import {
-  SolveSessionDocument,
   SupportedLanguage,
   ChallengeVerdict,
   GenerateBugRequest,
-  GenerateBugResponse,
-  GradeBugHuntRequest,
-  GradeBugHuntResponse,
-  AdaptiveHintRequest,
-  BossRoundRequest,
-  BossRoundChallenge,
-  GradeBossRoundRequest,
-  GradeBossRoundResponse
+  GenerateBugResponse
 } from "./contracts";
 
-// Mock objects from mocks directory
-import {
-  mockSolveSessionDocument
-} from "./mocks/mocks";
-
 // ============================================================================
-// Initialize Firebase AI Logic
+// Grading and hints
 // ============================================================================
-const aiLogic = new FirebaseAILogic();
+const grader = new ChallengeGrader();
 const hintGenerator = new AdaptiveHintGenerator();
 
 // ============================================================================
@@ -121,6 +112,11 @@ document.addEventListener('DOMContentLoaded', () => {
   let submitting = false;
   let hunt: BugHuntSession | null = null;
   let huntCode = ''; // the learner's own code, put back when the hunt ends
+  let huntBug: GenerateBugResponse['mutation'];
+  let boss = false;    // a Boss Round question is on screen
+  let grading = false; // a Bug Hunt fix is being tested
+  let lastRun: { target: ActiveProblem; code: string; result: RunResult } | null = null;
+  const challengePanel = new ChallengePanel(editor);
   const userId = learnerId();
 
   // Flags load in the background; anything they control reads them when used.
@@ -171,8 +167,8 @@ document.addEventListener('DOMContentLoaded', () => {
   /** Submissions tab for the problem on screen. */
   function showSubmissions(): void {
     renderSubmissions(loadSubmissions(storageKey(problem)), submission => {
-      if (!loaded || submitting || hunt) {
-        showNotice('You can restore code once the current submission or Bug Hunt is over.');
+      if (isLocked()) {
+        showNotice('You can restore code once the current submission or challenge is over.');
         return;
       }
       const current = loadDraft(storageKey(problem), submission.language);
@@ -195,14 +191,20 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   onFlagsChange(updateCodeNote);
 
-  /** Enable only what makes sense right now; the code is locked while it's being judged or hunted. */
+  /** Whether the code is locked: nothing is loaded, or it's being judged or used in a challenge. */
+  function isLocked(): boolean {
+    return !loaded || submitting || grading || boss || hunt !== null;
+  }
+
+  /** Enable only what makes sense right now. */
   function updateControls(): void {
-    const locked = !loaded || submitting || hunt !== null;
+    const locked = isLocked();
     const disable = (id: string, off: boolean) => {
       const button = document.getElementById(id) as HTMLButtonElement | null;
       if (button) button.disabled = off;
     };
-    disable('runBtn', !loaded || running || submitting);
+    // A Boss Round's answer has to be worked out, not run
+    disable('runBtn', !loaded || running || submitting || grading || boss);
     disable('acceptBtn', locked || running);
     disable('hintBtn', !loaded);
     disable('resetBtn', locked);
@@ -214,13 +216,22 @@ document.addEventListener('DOMContentLoaded', () => {
   function endHunt(): void {
     if (!hunt) return;
     hunt.cancel();
+    challengePanel.hide();
     setEditorCode(huntCode);
     hunt = null;
     updateControls();
   }
 
-  /** endHunt for when the learner leaves the problem mid-hunt. */
-  function abandonHunt(): void {
+  function endBoss(): void {
+    if (!boss) return;
+    boss = false;
+    challengePanel.hide();
+    updateControls();
+  }
+
+  /** End any challenge, because the learner is leaving the problem. */
+  function abandonChallenge(): void {
+    endBoss();
     if (!hunt) return;
     endHunt();
     showNotice('The Bug Hunt ended because you left the problem. Submit again to retry.');
@@ -299,7 +310,7 @@ document.addEventListener('DOMContentLoaded', () => {
     closeMenu();
     const slug = new URLSearchParams(location.search).get('problem');
     if (!slug) {
-      abandonHunt();
+      abandonChallenge();
       if (!loaded) {
         // Drop an unfinished (or failed) load, so it can't take over the
         // catalog's URL and opening the problem again retries it
@@ -358,7 +369,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   /** @param withCustom also run the learner's own testcases (Run, not Submit) */
   async function runCode(withCustom = false): Promise<RunResult | null> {
-    if (running || !loaded || !isEnabled('code_runner')) return null;
+    if (running || grading || boss || !loaded || !isEnabled('code_runner')) return null;
     const custom = withCustom ? testcases.casesToRun() : null;
     if (withCustom && !custom) return null; // an invalid custom case is now shown
     const { testCases, caseArgs, labels } = custom ?? { testCases: problem.testCases, caseArgs: problem.caseArgs, labels: [] };
@@ -366,13 +377,15 @@ document.addEventListener('DOMContentLoaded', () => {
     updateControls();
     runButton.classList.add('busy');
     const target = problem;
+    const code = editor.getValue();
     const resultBody = document.getElementById('resultBody')!;
     renderPending(resultBody);
     activateTab('ctab', 'result');
     revealPanel('.console-panel');
     try {
-      const result = await runTests(language, editor.getValue(), target.meta, caseArgs, testCases,
+      const result = await runTests(language, code, target.meta, caseArgs, testCases,
         { allowedLanguages: getList('runnable_languages') });
+      lastRun = { target, code, result };
       if (isShowing(target)) {
         renderRunResult(resultBody, result, paramNames(target), caseArgs, labels);
         announce(`Test result: ${result.verdict}`);
@@ -406,7 +419,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // ============================================================================
 
   acceptButton.addEventListener('click', async () => {
-    if (!loaded || running || submitting || hunt) return;
+    if (running || isLocked()) return;
     if (editor.getValue().trim().length === 0) {
       showNotice('Write some code before submitting.');
       return;
@@ -498,24 +511,13 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!isShowing(target)) return;
 
     if (bugResponse.fallbackRequired || !bugResponse.mutation) {
-      console.log('Fallback required - triggering Boss Round');
-      const bossRequest: BossRoundRequest = {
-        sessionId,
-        problemId: problem.id,
-        problemDescription: problem.description,
-        language,
-        acceptedCode: code
-      };
-
-      const bossChallenge = await aiLogic.generateBossRoundChallenge(bossRequest);
-      if (!isShowing(target)) return;
-      showBossRound(bossChallenge, editor, onVerdict('Boss Round'));
+      await startBossRound(code, target, bugRequest.language, onVerdict('Boss Round'));
       return;
     }
 
-    // Start the Bug Hunt loop (bring the code into view in the stacked layout)
+    // Start the Bug Hunt (bring the code into view in the stacked layout)
     revealPanel('.code-panel');
-    showBugHunt(bugResponse.mutation, editor, sessionId, problem.id, language, onVerdict('Bug Hunt'));
+    showBugHunt(bugResponse.mutation, target, bugRequest.language, onVerdict('Bug Hunt'));
   }
 
   // ============================================================================
@@ -523,19 +525,45 @@ document.addEventListener('DOMContentLoaded', () => {
   // ============================================================================
 
   const hintButton = document.getElementById('hintBtn')! as HTMLButtonElement;
+  // Each situation (a run, a challenge...) has its own series of hints
+  let hintSituation = '';
+  let hintLevel = 0;
+
   hintButton.addEventListener('click', async () => {
     telemetry.recordHintUsed();
+    const target = problem;
+    const code = editor.getValue();
+    const run = lastRun?.target === target && lastRun.code === code ? lastRun.result : null;
+    const failed = run?.cases.find(c => c.passed === false);
+    const situation = JSON.stringify([storageKey(target), language, !!hunt, boss, code, run?.verdict]);
+    hintLevel = situation === hintSituation ? hintLevel + 1 : 1;
+    hintSituation = situation;
 
-    const hintRequest: AdaptiveHintRequest = {
-      problemId: problem.id,
-      problemDescription: problem.description,
+    const hint = await hintGenerator.generateHint({
+      problemId: target.id,
+      problemDescription: target.description,
       language,
-      currentCode: editor.getValue(),
-      hintLevel: 1
-    };
-
-    const hintResponse = await hintGenerator.generateHint(hintRequest);
-    showHint(hintResponse.hintText);
+      currentCode: code,
+      hintLevel,
+      starterCode: starterCode(target, language),
+      topics: target.leetcode?.tags ?? ['Arrays', 'Iteration'],
+      problemHints: target.leetcode?.hints,
+      lastRun: run ? {
+        verdict: run.verdict,
+        message: run.message,
+        input: failed?.input.replace(/\n/g, ', '),
+        expected: failed?.expected,
+        output: failed?.output ?? undefined
+      } : undefined,
+      bugHunt: hunt && huntBug ? {
+        rule: huntBug.ruleApplied,
+        input: huntBug.failingTestCase.input.replace(/\n/g, ', '),
+        expected: huntBug.failingTestCase.expectedOutput,
+        actual: huntBug.failingTestCase.actualOutput
+      } : undefined,
+      predicting: boss
+    });
+    if (isShowing(target)) showHint(hint.hintText);
   });
 
   // ============================================================================
@@ -544,7 +572,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   /** Language picked in the menu. Each language keeps its own draft. */
   function switchLanguage(newLang: SupportedLanguage): boolean {
-    if (!loaded || submitting || hunt) return false;
+    if (isLocked()) return false;
     language = newLang;
     saveLanguage(newLang);
     setTraits(learnerTraits(newLang));
@@ -628,14 +656,14 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function showDemoProblem(): void {
-    abandonHunt();
+    abandonChallenge();
     loadToken++;
     requestedSlug = DEMO_SLUG;
     activateProblem(DEMO_PROBLEM);
   }
 
   async function loadLeetCodeProblem(slug: string, listIndex: number, summary?: ProblemSummary): Promise<void> {
-    abandonHunt();
+    abandonChallenge();
     const token = ++loadToken;
     requestedSlug = slug;
     loaded = false;
@@ -663,73 +691,130 @@ document.addEventListener('DOMContentLoaded', () => {
   // Bug Hunt and Boss Round
   // ============================================================================
 
-  function showBugHunt(mutation: any, editor: any, sessionId: string, problemId: string, language: SupportedLanguage, onVerdict?: (verdict: ChallengeVerdict) => void): void {
-    const target = problem;
+  function showBugHunt(
+    mutation: NonNullable<GenerateBugResponse['mutation']>, target: ActiveProblem, lang: SupportedLanguage,
+    onVerdict: (verdict: ChallengeVerdict) => void
+  ): void {
     huntCode = editor.getValue();
-    const bugHunt = new BugHuntSession(editor, (result) => {
+    huntBug = mutation;
+    let fix = '';
+    const bugHunt = new BugHuntSession(editor, result => {
       endHunt();
-      const gradeRequest: GradeBugHuntRequest = {
-        sessionId,
-        problemId,
-        language,
-        originalLineText: mutation.originalLineText,
-        mutatedLineText: mutation.mutatedLineText,
-        actualBrokenLine: mutation.brokenLine,
-        userSelectedLine: result.selectedLine,
-        userExplanation: result.explanation,
-        timeRemainingSec: result.timeTakenSec
-      };
-
-      aiLogic.gradeBugHuntExplanation(gradeRequest).then((gradeResponse: GradeBugHuntResponse) => {
-        if (isShowing(target)) showVerdict('Bug Hunt', gradeResponse.verdict, gradeResponse.feedback, `Graded on ${gradeResponse.executedOn}`);
-        onVerdict?.(gradeResponse.verdict);
-
-        const sessionDoc: SolveSessionDocument = {
-          ...mockSolveSessionDocument,
-          sessionId,
-          bugHunt: {
-            triggered: true,
-            ruleApplied: mutation.ruleApplied,
-            selectedLine: result.selectedLine,
-            actualBrokenLine: mutation.brokenLine,
-            userExplanation: result.explanation,
-            timeTakenSec: result.timeTakenSec,
-            verdict: gradeResponse.verdict,
-            gradedBy: gradeResponse.executedOn
-          }
-        };
-
-        firestoreManager.saveSession(sessionDoc);
-        console.log('Session saved:', sessionDoc.sessionId);
-      });
+      gradeHunt(mutation, target, lang, { line: result.selectedLine, fix, explanation: result.explanation }, result.timeTakenSec, onVerdict);
     }, bugHuntSeconds());
 
     hunt = bugHunt; // before start(), so the injected bug isn't saved as a draft
     bugHunt.start(mutation);
+    challengePanel.showHunt(answer => {
+      fix = answer.fix;
+      bugHunt.recordSelection(answer.line, answer.explanation); // stops the clock
+    }, () => bugHunt.recordSelection(0, ''));
     updateControls();
   }
 
-  function showBossRound(bossChallenge: BossRoundChallenge, editor: any, onVerdict?: (verdict: ChallengeVerdict) => void): void {
-    const confirmed = confirm(
-      `Boss Round Challenge:\n\n${bossChallenge.question}\n\nYour answer will be evaluated for mastery credit.`
-    );
-
-    if (confirmed) {
-      const userAnswer = prompt("Your answer:");
-      if (userAnswer) {
-        const gradeRequest: GradeBossRoundRequest = {
-          challengeId: bossChallenge.challengeId,
-          question: bossChallenge.question,
-          expectedConcept: bossChallenge.expectedConcept,
-          acceptedCode: editor.getValue(),
-          userAnswer
-        };
-
-        aiLogic.gradeBossRoundAnswer(gradeRequest).then((gradeResponse: GradeBossRoundResponse) => {
-          showVerdict('Boss Round', gradeResponse.verdict, gradeResponse.feedback, 'Mastery check');
-          onVerdict?.(gradeResponse.verdict);
-        });
+  async function gradeHunt(
+    mutation: NonNullable<GenerateBugResponse['mutation']>, target: ActiveProblem, lang: SupportedLanguage,
+    answer: HuntAnswer, timeTakenSec: number, onVerdict: (verdict: ChallengeVerdict) => void
+  ): Promise<void> {
+    const session = telemetry.getSession();
+    grading = true;
+    updateControls();
+    try {
+      // Really run the learner's fix, if it's on the right line
+      let fixPassesTests: boolean | null = null;
+      if (answer.line === mutation.brokenLine && isEnabled('code_runner')) {
+        renderPending(document.getElementById('resultBody')!, 'Testing your fix…');
+        activateTab('ctab', 'result');
+        revealPanel('.console-panel');
+        const lines = mutation.mutatedCode.split('\n');
+        lines[answer.line - 1] = answer.fix;
+        const result = await runTests(lang, lines.join('\n'), target.meta, target.caseArgs, target.testCases,
+          { allowedLanguages: getList('runnable_languages') }).catch(() => null);
+        if (result && result.verdict !== 'Runner Unavailable' && result.verdict !== 'Not Supported') {
+          fixPassesTests = result.verdict === 'Accepted';
+        }
       }
+      const grade = await grader.gradeBugHuntExplanation({
+        sessionId,
+        problemId: target.id,
+        language: lang,
+        originalLineText: mutation.originalLineText,
+        mutatedLineText: mutation.mutatedLineText,
+        actualBrokenLine: mutation.brokenLine,
+        userSelectedLine: answer.line,
+        userExplanation: answer.explanation,
+        timeRemainingSec: Math.max(0, bugHuntSeconds() - timeTakenSec),
+        fixPassesTests,
+        userFix: answer.fix
+      });
+      onVerdict(grade.verdict);
+      if (isShowing(target)) showVerdict('Bug Hunt', grade.verdict, grade.feedback, 'Checked by running your fix', nextAction(grade.verdict));
+
+      firestoreManager.saveSession({
+        ...session,
+        bugHunt: {
+          triggered: true,
+          ruleApplied: mutation.ruleApplied,
+          selectedLine: answer.line,
+          actualBrokenLine: mutation.brokenLine,
+          userExplanation: answer.explanation,
+          timeTakenSec,
+          verdict: grade.verdict,
+          gradedBy: grade.executedOn
+        }
+      });
+    } finally {
+      grading = false;
+      updateControls();
     }
+  }
+
+  async function startBossRound(
+    code: string, target: ActiveProblem, lang: SupportedLanguage, onVerdict: (verdict: ChallengeVerdict) => void
+  ): Promise<void> {
+    const prediction = isEnabled('code_runner')
+      ? await makePrediction(target.meta, target.caseArgs, cases => runTests(lang, code, target.meta, cases, [],
+          { allowedLanguages: getList('runnable_languages') })).catch(() => null)
+      : null;
+    if (!isShowing(target)) return;
+    if (!prediction) {
+      showNotice("There's no fair challenge for this solution yet, so it stays as attempted. A different solution may get one.");
+      return;
+    }
+    const names = paramNames(target);
+    const challenge = await grader.generateBossRoundChallenge({
+      sessionId,
+      problemId: target.id,
+      problemDescription: target.description,
+      language: lang,
+      acceptedCode: code,
+      prediction: { input: prediction.args.map((value, i) => `${names[i]} = ${value}`).join('\n'), output: prediction.output }
+    });
+    if (!isShowing(target)) return;
+
+    boss = true;
+    revealPanel('.code-panel');
+    challengePanel.showBoss(challenge.question, challenge.input, async userAnswer => {
+      endBoss();
+      const grade = await grader.gradeBossRoundAnswer({
+        challengeId: challenge.challengeId,
+        question: challenge.question,
+        expectedConcept: challenge.expectedConcept,
+        acceptedCode: code,
+        userAnswer
+      });
+      onVerdict(grade.verdict);
+      if (isShowing(target)) showVerdict('Boss Round', grade.verdict, grade.feedback, 'Checked by running your code', nextAction(grade.verdict));
+    }, () => {
+      endBoss();
+      showNotice('Boss Round skipped. Submit again for a new question.');
+    });
+    updateControls();
+  }
+
+  /** After a proven problem, offer the next one. */
+  function nextAction(verdict: ChallengeVerdict): { label: string; run: () => void } | undefined {
+    return verdict === 'PROVEN' && isEnabled('leetcode_catalog')
+      ? { label: 'Next problem', run: () => stepProblem(1) } : undefined;
   }
 });

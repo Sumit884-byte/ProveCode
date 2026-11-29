@@ -9,7 +9,8 @@
   .topbar .brand { min-width: 40px; min-height: 40px; }
   .action { height: 40px; }
   .case-chip { padding: 8px 14px; }
-  select, .lang-btn { min-height: 40px; }
+  select, .lang-btn, .challenge button, .challenge input { min-height: 40px; }
+  .challenge input, .challenge textarea { font-size: 16px; } /* smaller makes iOS zoom in */
   .source-link { padding: 10px 12px; }
   .pl-row { padding: 13px 10px; }
   .pl-search, .pl-difficulty { height: 42px; }
@@ -28,6 +29,10 @@
   .panel-body { overflow: visible; }
   .code-panel { flex: none; height: 62vh; min-height: 340px; }
   .console-panel { flex: none; }
+  /* Room for the code and the whole form */
+  .code-panel.has-challenge { height: auto; }
+  .code-panel.has-challenge #editor { flex: none; height: 260px; }
+  .code-panel .challenge { max-height: none; }
   .panel { scroll-margin-top: 60px; }
   .pl-drawer { width: 100vw; border-right: 0; }
 }

@@ -36,7 +36,9 @@ export function showHint(hintText: string): void {
 }
 
 /** Show a challenge verdict in Test Result. */
-export function showVerdict(title: string, verdict: ChallengeVerdict, feedback: string, meta: string): void {
+export function showVerdict(title: string, verdict: ChallengeVerdict, feedback: string, meta: string,
+  action?: { label: string; run: () => void }
+): void {
   const body = document.getElementById('resultBody');
   if (body) {
     body.replaceChildren(
@@ -44,6 +46,11 @@ export function showVerdict(title: string, verdict: ChallengeVerdict, feedback: 
       el('div', 'result-meta', `${title} · ${meta}`),
       el('div', 'result-feedback', feedback)
     );
+    if (action) {
+      const button = el('button', 'challenge-submit result-action', action.label);
+      button.addEventListener('click', action.run);
+      body.appendChild(button);
+    }
   }
   announce(`${title}: ${verdict === 'PROVEN' ? 'Proven' : 'Not Yet'}. ${feedback}`);
   activateTab('ctab', 'result');
