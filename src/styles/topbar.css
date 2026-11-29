@@ -28,7 +28,8 @@
 .action:last-child { border-radius: 0 6px 6px 0; }
 .action.submit { color: var(--green); }
 .action.run { color: var(--text); }
-.action:disabled { opacity: .55; cursor: progress; }
+.action:disabled, .icon-btn:disabled, .lang-btn:disabled { opacity: .55; cursor: not-allowed; }
+.action.busy:disabled { cursor: progress; }
 .action.busy .icon { animation: pulse 1s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: .3; } }
 .action.hint { color: var(--yellow); }

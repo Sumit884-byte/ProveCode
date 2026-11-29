@@ -86,12 +86,22 @@ export function renderProblemHints(hints: string[]): void {
   });
 }
 
+/** Clear everything tied to a problem (while another loads, or after it fails to). */
+export function clearProblemPanels(): void {
+  renderProblemHints([]);
+  resetProblemPanels();
+  document.getElementById('caseChips')!.replaceChildren();
+  document.getElementById('caseDetail')!.replaceChildren(el('p', 'empty', 'No problem loaded.'));
+}
+
 /** Empty states for the per-problem lists and panels. */
 export function resetProblemPanels(): void {
   document.getElementById('hintList')!.replaceChildren(
     el('p', 'empty', 'No hints yet. Use the Hint button in the top bar.'));
+  document.getElementById('submissionList')!.replaceChildren(
+    el('p', 'empty', 'No submissions yet.'));
   document.getElementById('resultBody')!.replaceChildren(
-    el('p', 'empty', 'You must submit your code first.'));
+    el('p', 'empty', 'Run your code to see results here.'));
 }
 
 function renderExamples(cases: TestCase[]): void {

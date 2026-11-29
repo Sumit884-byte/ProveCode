@@ -296,6 +296,13 @@ export class BugHuntSession {
     this.timerId = timer;
   }
 
+  /** End the hunt without a result (e.g. the learner left the problem). */
+  cancel(): void {
+    clearInterval(this.timerId);
+    this.bugHuntActive = false;
+    this.timerEl.remove();
+  }
+
   recordSelection(selectedLine: number, explanation: string): void {
     if (!this.bugHuntActive) return;
     

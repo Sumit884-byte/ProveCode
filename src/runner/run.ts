@@ -10,6 +10,7 @@ import { compileTypeScript } from "./typescript";
 
 export type RunVerdict =
   | "Accepted"
+  | "Finished" // ran, but no expected outputs to check against
   | "Wrong Answer"
   | "Runtime Error"
   | "Compile Error"
@@ -50,6 +51,7 @@ export async function runTests(
 
   const reason = unsupportedReason(language, meta, options.allowedLanguages);
   if (reason) return blank("Not Supported", reason);
+  if (caseArgs.length === 0) return blank("Not Supported", "This problem has no example testcases to run.");
 
   let source = code;
   if (language === "typescript") {
@@ -117,7 +119,8 @@ export async function runTests(
 
   const verdict: RunVerdict = cases.some(c => c.error)
     ? "Runtime Error"
-    : cases.some(c => c.passed === false) ? "Wrong Answer" : "Accepted";
+    : cases.some(c => c.passed === false) ? "Wrong Answer"
+    : cases.some(c => c.passed) ? "Accepted" : "Finished";
   return {
     verdict,
     cases,

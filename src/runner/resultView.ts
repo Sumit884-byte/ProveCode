@@ -24,13 +24,14 @@ export function renderPending(container: HTMLElement, label = 'Running…'): voi
  */
 export function renderRunResult(container: HTMLElement, result: RunResult, paramNames: string[], caseArgs: string[][]): void {
   const good = result.verdict === 'Accepted';
+  const neutral = ['Not Supported', 'Runner Unavailable', 'Finished'].includes(result.verdict);
   const head = el('div', 'run-head');
-  head.append(el('span', `run-verdict ${good ? 'ok' : result.verdict === 'Not Supported' || result.verdict === 'Runner Unavailable' ? 'info' : 'bad'}`, result.verdict));
+  head.append(el('span', `run-verdict ${good ? 'ok' : neutral ? 'info' : 'bad'}`, result.verdict));
   if (result.runtimeMs != null) head.appendChild(el('span', 'run-runtime', `Runtime: ${result.runtimeMs} ms`));
   const nodes: HTMLElement[] = [head];
 
   if (result.cases.length === 0) {
-    if (result.message) nodes.push(el('pre', result.verdict === 'Not Supported' || result.verdict === 'Runner Unavailable' ? 'run-info' : 'run-error', result.message));
+    if (result.message) nodes.push(el('pre', neutral ? 'run-info' : 'run-error', result.message));
     container.replaceChildren(...nodes);
     return;
   }

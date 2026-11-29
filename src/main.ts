@@ -15,7 +15,7 @@ import { LANGUAGE_LABELS, createLanguagePicker } from "./workspace/languagePicke
 import { ProblemDrawer } from "./workspace/problemDrawer";
 import { ActiveProblem, DEMO_PROBLEM, DEMO_SLUG, DEMO_STARTER_CODE, fromLeetCode, paramNames, starterCode } from "./workspace/problem";
 import {
-  activateTab, renderDescription, renderLoadError, renderLoading, renderProblemHints,
+  activateTab, clearProblemPanels, renderDescription, renderLoadError, renderLoading, renderProblemHints,
   renderTestcases, resetProblemPanels, setHeader, setupTabs
 } from "./workspace/problemView";
 import { showHint, showNotice, showVerdict } from "./workspace/feedback";
@@ -102,6 +102,13 @@ document.addEventListener('DOMContentLoaded', () => {
   // Slug of the problem most recently asked for ('demo' for the demo), which
   // may still be loading while `problem` shows the previous one.
   let requestedSlug: string | null = null;
+  // False while a problem loads or after it fails to: `problem` is then not
+  // what's on screen, so nothing may run against it.
+  let loaded = false;
+  let running = false;
+  let submitting = false;
+  let hunt: BugHuntSession | null = null;
+  let huntCode = ''; // the learner's own code, put back when the hunt ends
   const userId = learnerId();
 
   // Flags load in the background; anything they control reads them when used.
@@ -120,6 +127,37 @@ document.addEventListener('DOMContentLoaded', () => {
     return t;
   }
 
+  /** Enable only what makes sense right now; the code is locked while it's being judged or hunted. */
+  function updateControls(): void {
+    const locked = !loaded || submitting || hunt !== null;
+    const disable = (id: string, off: boolean) => {
+      const button = document.getElementById(id) as HTMLButtonElement | null;
+      if (button) button.disabled = off;
+    };
+    disable('runBtn', !loaded || running || submitting);
+    disable('acceptBtn', locked || running);
+    disable('hintBtn', !loaded);
+    disable('resetBtn', locked);
+    disable('langBtn', locked);
+    editor.updateOptions({ readOnly: locked });
+  }
+
+  /** Stop the Bug Hunt, if any, and give the learner their own code back. */
+  function endHunt(): void {
+    if (!hunt) return;
+    hunt.cancel();
+    hunt = null;
+    editor.setValue(huntCode);
+    updateControls();
+  }
+
+  /** endHunt for when the learner leaves the problem mid-hunt. */
+  function abandonHunt(): void {
+    if (!hunt) return;
+    endHunt();
+    showNotice('The Bug Hunt ended because you left the problem. Submit again to retry.');
+  }
+
   const firestoreManager = new FirestoreSessionManager;
 
   const drawer = new ProblemDrawer({
@@ -132,6 +170,7 @@ document.addEventListener('DOMContentLoaded', () => {
   setupProblemNavigation();
   setupTabs();
   setupSplitters();
+  updateControls();
   const avatar = document.getElementById('avatar');
   if (avatar) avatar.title = userId;
 
@@ -173,6 +212,13 @@ document.addEventListener('DOMContentLoaded', () => {
   function route(): void {
     const slug = new URLSearchParams(location.search).get('problem');
     if (!slug) {
+      abandonHunt();
+      if (!loaded) {
+        // Drop an unfinished (or failed) load, so it can't take over the
+        // catalog's URL and opening the problem again retries it
+        loadToken++;
+        requestedSlug = null;
+      }
       document.body.classList.add('view-catalog');
       document.title = 'Problems · ProveCode';
       catalog.show();
@@ -217,12 +263,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const runButton = document.getElementById('runBtn') as HTMLButtonElement;
   const acceptButton = document.getElementById('acceptBtn')! as HTMLButtonElement;
-  let running = false;
+
+  /** Whether this problem is still the one on screen (async work may outlive it). */
+  function isShowing(target: ActiveProblem): boolean {
+    return loaded && problem === target && !document.body.classList.contains('view-catalog');
+  }
 
   async function runCode(): Promise<RunResult | null> {
-    if (running || !isEnabled('code_runner')) return null;
+    if (running || !loaded || !isEnabled('code_runner')) return null;
     running = true;
-    runButton.disabled = true;
+    updateControls();
     runButton.classList.add('busy');
     const target = problem;
     const resultBody = document.getElementById('resultBody')!;
@@ -232,12 +282,16 @@ document.addEventListener('DOMContentLoaded', () => {
     try {
       const result = await runTests(language, editor.getValue(), target.meta, target.caseArgs, target.testCases,
         { allowedLanguages: getList('runnable_languages') });
-      if (problem === target) renderRunResult(resultBody, result, paramNames(target), target.caseArgs);
+      if (isShowing(target)) renderRunResult(resultBody, result, paramNames(target), target.caseArgs);
       return result;
+    } catch (err) {
+      const failed: RunResult = { verdict: 'Runner Unavailable', cases: [], message: `The run couldn't finish: ${(err as Error).message}`, runtimeMs: null };
+      if (isShowing(target)) renderRunResult(resultBody, failed, paramNames(target), target.caseArgs);
+      return failed;
     } finally {
       running = false;
-      runButton.disabled = false;
       runButton.classList.remove('busy');
+      updateControls();
     }
   }
 
@@ -255,20 +309,29 @@ document.addEventListener('DOMContentLoaded', () => {
   // ============================================================================
 
   acceptButton.addEventListener('click', async () => {
-    const code = editor.getValue();
-
-    if (code.trim().length === 0) {
-      alert("Please enter some code first.");
+    if (!loaded || running || submitting || hunt) return;
+    if (editor.getValue().trim().length === 0) {
+      showNotice('Write some code before submitting.');
       return;
     }
-    if (acceptButton.disabled) return;
+    submitting = true;
+    updateControls();
+    try {
+      await submitCode();
+    } finally {
+      submitting = false;
+      updateControls();
+    }
+  });
+
+  async function submitCode(): Promise<void> {
+    const code = editor.getValue();
 
     // Track progress for the problem as it was when submitted, even if the
     // learner switches problems before grading finishes.
     const progressKey = problem.leetcode ? problem.leetcode.slug : '__demo__';
     const progressTitle = problem.title;
     const progressDifficulty = problem.difficulty;
-    recordProgress(progressKey, progressTitle, progressDifficulty, 'attempted');
     const onVerdict = (verdict: ChallengeVerdict) => {
       if (verdict === 'PROVEN') recordProgress(progressKey, progressTitle, progressDifficulty, 'proven');
     };
@@ -277,18 +340,17 @@ document.addEventListener('DOMContentLoaded', () => {
     // (unless the code_runner flag has the runner switched off).
     const target = problem;
     if (isEnabled('code_runner')) {
-      acceptButton.disabled = true;
-      let testRun: RunResult | null;
-      try {
-        testRun = await runCode();
-      } finally {
-        acceptButton.disabled = false;
+      const testRun = await runCode();
+      if (!testRun) return;
+      // Code that couldn't be judged isn't an attempt, and never counts as accepted
+      if (testRun.verdict === 'Not Supported' || testRun.verdict === 'Runner Unavailable' || testRun.verdict === 'Finished') {
+        if (isShowing(target)) showNotice("Your code wasn't submitted because it couldn't be tested.");
+        return;
       }
-      if (!testRun || problem !== target) return; // already running, or problem switched
-      if (testRun.verdict !== 'Accepted') {
-        if (testRun.verdict !== 'Not Supported' && testRun.verdict !== 'Runner Unavailable') return;
-        showNotice(`Tests weren't run: ${testRun.message} Continuing to the Bug Hunt anyway.`);
-      }
+      recordProgress(progressKey, progressTitle, progressDifficulty, 'attempted');
+      if (testRun.verdict !== 'Accepted' || !isShowing(target)) return;
+    } else {
+      recordProgress(progressKey, progressTitle, progressDifficulty, 'attempted');
     }
 
     telemetry.recordAcceptance();
@@ -327,7 +389,7 @@ document.addEventListener('DOMContentLoaded', () => {
       console.warn('Bug injection failed, falling back to Boss Round', err);
       bugResponse = { success: false, fallbackRequired: true };
     }
-    if (problem !== target) return;
+    if (!isShowing(target)) return;
 
     if (bugResponse.fallbackRequired || !bugResponse.mutation) {
       console.log('Fallback required - triggering Boss Round');
@@ -340,6 +402,7 @@ document.addEventListener('DOMContentLoaded', () => {
       };
 
       const bossChallenge = await aiLogic.generateBossRoundChallenge(bossRequest);
+      if (!isShowing(target)) return;
       showBossRound(bossChallenge, editor, onVerdict);
       return;
     }
@@ -347,7 +410,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // Start the Bug Hunt loop (bring the code into view in the stacked layout)
     revealPanel('.code-panel');
     showBugHunt(bugResponse.mutation, editor, sessionId, problem.id, language, onVerdict);
-  });
+  }
 
   // ============================================================================
   // Hint Button
@@ -432,6 +495,7 @@ document.addEventListener('DOMContentLoaded', () => {
   /** Show a fully loaded problem: description, hints, testcases, editor. */
   function activateProblem(next: ActiveProblem, keepEditor = false): void {
     problem = next;
+    loaded = true;
     if (!keepEditor) telemetry = startTelemetry();
     const detail = next.leetcode;
 
@@ -453,17 +517,24 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!keepEditor) editor.setValue(starterCode(next, language));
     setProblemUrl(detail ? detail.slug : null);
     drawer.setActive(detail ? detail.slug : null);
+    updateControls();
   }
 
   function showDemoProblem(): void {
+    abandonHunt();
     loadToken++;
     requestedSlug = DEMO_SLUG;
     activateProblem(DEMO_PROBLEM);
   }
 
   async function loadLeetCodeProblem(slug: string, listIndex: number, summary?: ProblemSummary): Promise<void> {
+    abandonHunt();
     const token = ++loadToken;
     requestedSlug = slug;
+    loaded = false;
+    updateControls();
+    clearProblemPanels();
+    editor.setValue('');
     setHeader(summary ? `${summary.frontendId}. ${summary.title}` : 'Loading…', summary?.difficulty ?? null, summary?.tags ?? [], null);
     renderLoading();
     activateTab('tab', 'description');
@@ -484,9 +555,10 @@ document.addEventListener('DOMContentLoaded', () => {
   // ============================================================================
 
   function showBugHunt(mutation: any, editor: any, sessionId: string, problemId: string, language: SupportedLanguage, onVerdict?: (verdict: ChallengeVerdict) => void): void {
-    // this.editor.disable(); // Commented for Day 1
-
+    const target = problem;
+    huntCode = editor.getValue();
     const bugHunt = new BugHuntSession(editor, (result) => {
+      endHunt();
       const gradeRequest: GradeBugHuntRequest = {
         sessionId,
         problemId,
@@ -500,7 +572,7 @@ document.addEventListener('DOMContentLoaded', () => {
       };
 
       aiLogic.gradeBugHuntExplanation(gradeRequest).then((gradeResponse: GradeBugHuntResponse) => {
-        showVerdict('Bug Hunt', gradeResponse.verdict, gradeResponse.feedback, `Graded on ${gradeResponse.executedOn}`);
+        if (isShowing(target)) showVerdict('Bug Hunt', gradeResponse.verdict, gradeResponse.feedback, `Graded on ${gradeResponse.executedOn}`);
         onVerdict?.(gradeResponse.verdict);
 
         const sessionDoc: SolveSessionDocument = {
@@ -523,7 +595,9 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     }, bugHuntSeconds());
 
+    hunt = bugHunt;
     bugHunt.start(mutation);
+    updateControls();
   }
 
   function showBossRound(bossChallenge: BossRoundChallenge, editor: any, onVerdict?: (verdict: ChallengeVerdict) => void): void {
