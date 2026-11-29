@@ -45,7 +45,8 @@ export const mockGradeBugHuntResponse: GradeBugHuntResponse = {
   lineMatched: true,
   feedback: "Correct! The loop condition `i <= arr.length` causes an off-by-one error at index arr.length, which is undefined. The loop should use `i < arr.length`.",
   executedOn: "ON_DEVICE_NANO",
-  latencyMs: 85
+  latencyMs: 85,
+  review: null
 };
 
 // Mock AdaptiveHintResponse

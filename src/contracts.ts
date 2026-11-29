@@ -85,6 +85,15 @@ export interface GradeBugHuntResponse {
   /** Proves hybrid execution in UI/logs */
   executedOn: InferenceRuntime;
   latencyMs: number;
+  /** Null if no model reviewed it (AI off or unavailable, or the fix was wrong) */
+  review: ExplanationReview | null;
+}
+
+/** An AI model's opinion of a Bug Hunt explanation */
+export interface ExplanationReview {
+  rating: "correct" | "partly" | "incorrect";
+  feedback: string;
+  reviewedOn: "ON_DEVICE_NANO" | "CLOUD_GEMINI";
 }
 
 // ============================================================================
@@ -97,6 +106,8 @@ export interface AdaptiveHintRequest {
   language: SupportedLanguage;
   currentCode: string;
   hintLevel: number; // 1 = first hint, then more specific
+  title?: string;
+  previousHints?: string[]; // already shown for this situation
   starterCode?: string;
   topics?: string[];
   problemHints?: string[]; // HTML, from the problem itself

@@ -26,7 +26,8 @@ export class ChallengePanel {
     });
   }
 
-  showHunt(onSubmit: (answer: HuntAnswer) => void, onGiveUp: () => void): void {
+  /** @param privacyNote where the explanation may be sent, if anywhere */
+  showHunt(privacyNote: string, onSubmit: (answer: HuntAnswer) => void, onGiveUp: () => void): void {
     const model = this.editor.getModel();
     const line = field('input', 'huntLine', 'Broken line') as Field<HTMLInputElement>;
     line.input.type = 'number';
@@ -58,7 +59,7 @@ export class ChallengePanel {
 
     const top = el('div', 'challenge-row');
     top.append(line.box, fix.box);
-    this.show('Find the bug', 'Pick the broken line, fix it, and say what was wrong. Your fix has to pass the tests.',
+    this.show('Find the bug', `Pick the broken line, fix it, and say what was wrong. Your fix has to pass the tests.${privacyNote}`,
       [top, explanation.box], 'Submit answer', 'Give up', () => {
         if (fix.input.disabled) return [line.input, 'Pick a line: click it in the code or enter its number.'];
         if (fix.input.value === model.getLineContent(Number(line.input.value))) return [fix.input, 'Change the line to fix it.'];

@@ -276,7 +276,7 @@ export class BugHuntSession {
   }
 
   private startCountdown(): void {
-    const timer = setInterval(() => {
+    const timer = window.setInterval(() => {
       this.remainingTime--;
       this.timerEl.innerText = `${this.remainingTime}s`;
 
@@ -364,7 +364,8 @@ export async function gradeBossRound(
 
 export class FirestoreSessionManager {
   async saveSession(session: SolveSessionDocument): Promise<void> {
-    console.log('Session saved to Firestore:', session.sessionId);
+    // Firestore isn't connected yet: results are kept in this browser only
+    // (see src/learner)
   }
 
   async getSession(sessionId: string): Promise<SolveSessionDocument | null> {

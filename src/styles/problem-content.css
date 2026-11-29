@@ -34,6 +34,11 @@
 .link-btn { color: var(--blue); padding: 0; }
 .link-btn:hover { text-decoration: underline; }
 
+.ai-panel { padding: 10px 14px; border: 1px solid var(--border); border-radius: 8px; }
+.ai-row { display: flex; align-items: center; gap: 8px; }
+.ai-label { font-weight: 600; }
+.ai-note { margin: 6px 0 0; color: var(--muted); font-size: 12.5px; }
+.ai-note:empty { display: none; }
 .section-label { color: var(--faint); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; margin: 16px 0 8px; }
 details.hint-item summary { cursor: pointer; font-weight: 500; list-style: none; display: flex; justify-content: space-between; }
 details.hint-item summary::after { content: "+"; color: var(--faint); }

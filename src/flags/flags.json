@@ -28,5 +28,10 @@
     "enabled": true,
     "value": null,
     "description": "Show the Demo challenge button in the catalog sidebar (desktop). The Start here card always stays."
+  },
+  "hybrid_ai": {
+    "enabled": true,
+    "value": "gemini-3.5-flash-lite",
+    "description": "Kill switch for AI hints and explanation reviews (needs a Firebase config). The value is the cloud Gemini model."
   }
 }

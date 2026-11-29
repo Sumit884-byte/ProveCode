@@ -82,6 +82,12 @@ export function getNumber(name: FlagName, min: number, max: number): number {
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
 }
 
+/** Text remote config; the default if empty. */
+export function getText(name: FlagName): string {
+  const fallback = String(FLAGS[name].value ?? '');
+  return (connected && String(flagsmith.getValue(name, { fallback }) ?? '').trim()) || fallback;
+}
+
 /** Comma-separated remote config as a list; the default if off or empty. */
 export function getList(name: FlagName): string[] {
   const fallback = String(FLAGS[name].value ?? '');

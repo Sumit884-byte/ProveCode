@@ -1,9 +1,9 @@
 // ============================================================================
 // Person 3: Hints and verification
-// Everything here runs without an AI model: Bug Hunt fixes and Boss Round
-// answers are checked by really running code, and hints come from fixed
-// rules (see src/challenges). To add a model later, put it behind these same
-// methods and report it in `executedOn`; don't let it overrule the tests.
+// Bug Hunt fixes and Boss Round answers are always checked by really running
+// code. On top of that, Firebase AI Logic (src/ai) reviews explanations and
+// writes hints; without it, explanations aren't reviewed and hints come from
+// fixed rules (src/challenges). `executedOn` is what really ran.
 // ============================================================================
 
 import {
@@ -16,16 +16,29 @@ import {
   GradeBossRoundRequest,
   GradeBossRoundResponse
 } from "../contracts";
+import { aiHint, reviewExplanation } from "../ai/coach";
 import { hintsFor } from "../challenges/hints";
 import { outputsMatch } from "../runner/run";
 
 const withoutSpaces = (text: string) => text.replace(/\s+/g, "");
 
+const RATING_LABELS = {
+  correct: "Good explanation",
+  partly: "Partly explained",
+  incorrect: "Explanation needs work"
+};
+
+/** AI hints per situation; after these, it's the built-in ones. */
+const MAX_AI_HINTS = 3;
+
 export class ChallengeGrader {
   /**
-   * Proven means the right line and a working fix. The explanation is
-   * required and saved, but its meaning isn't graded. A missed bug isn't
-   * revealed, because submitting again can bring the same one back.
+   * Proven needs the right line and a working fix. If both are right, AI
+   * reviews the explanation: the cloud model rating it "incorrect" makes it
+   * Not Yet. The on-device model only gives feedback, because small models
+   * are unreliable at this. Nothing turns a failing fix into Proven.
+   * A missed bug isn't revealed, because submitting again can bring the same
+   * one back.
    */
   async gradeBugHuntExplanation(request: GradeBugHuntRequest): Promise<GradeBugHuntResponse> {
     const started = performance.now();
@@ -33,6 +46,17 @@ export class ChallengeGrader {
     // Restoring the original line is right even if the tests can't run
     const restored = withoutSpaces(request.userFix) === withoutSpaces(request.originalLineText);
     const fixed = restored || request.fixPassesTests === true;
+
+    const review = lineMatched && fixed
+      ? await reviewExplanation({
+          language: request.language,
+          originalLine: request.originalLineText,
+          brokenLine: request.mutatedLineText,
+          fix: request.userFix,
+          explanation: request.userExplanation
+        }).catch(() => null)
+      : null;
+    const explained = !(review?.rating === "incorrect" && review.reviewedOn === "CLOUD_GEMINI");
 
     let feedback: string;
     if (!request.userSelectedLine) {
@@ -46,14 +70,19 @@ export class ChallengeGrader {
     } else {
       feedback = `You found the bug on line ${request.actualBrokenLine} and fixed it.`
         + `\n\nBroken:  ${request.mutatedLineText.trim()}\nYours:   ${request.userFix.trim()}`
-        + `\n\nYour explanation: ${request.userExplanation}`;
+        + `\n\nYour explanation: ${request.userExplanation}`
+        + (review
+          ? `\n\n${RATING_LABELS[review.rating]}: ${review.feedback}`
+            + (explained ? "" : "\n\nYour fix works, but a proven problem also needs a correct explanation. Submit again for another try.")
+          : "\n\nNo AI reviewed your explanation, so this result is based on your fix.");
     }
     return {
-      verdict: lineMatched && fixed ? "PROVEN" : "NOT_YET",
+      verdict: lineMatched && fixed && explained ? "PROVEN" : "NOT_YET",
       lineMatched,
       feedback,
-      executedOn: "LOCAL_CHECKS",
-      latencyMs: Math.round(performance.now() - started)
+      executedOn: review?.reviewedOn ?? "LOCAL_CHECKS",
+      latencyMs: Math.round(performance.now() - started),
+      review
     };
   }
 
@@ -85,6 +114,22 @@ export class ChallengeGrader {
 export class AdaptiveHintGenerator {
   /** The hint for this level, or a note that there are no more. */
   async generateHint(request: AdaptiveHintRequest): Promise<AdaptiveHintResponse> {
+    const started = performance.now();
+    // No AI during challenges (it could give them away), or once every test
+    // passes, or before there's any code to look at
+    const inChallenge = request.bugHunt || request.predicting;
+    const hasCode = request.currentCode.trim() && request.currentCode.trim() !== request.starterCode?.trim();
+    if (!inChallenge && hasCode && request.lastRun?.verdict !== "Accepted" && request.hintLevel <= MAX_AI_HINTS) {
+      const hint = await aiHint(request).catch(() => null);
+      if (hint) {
+        return {
+          hintText: hint.value,
+          executedOn: hint.source === "on_device" ? "ON_DEVICE_NANO" : "CLOUD_GEMINI",
+          latencyMs: Math.round(performance.now() - started)
+        };
+      }
+    }
+
     const hints = hintsFor(request);
     return {
       hintText: hints[request.hintLevel - 1]

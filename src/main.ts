@@ -18,10 +18,12 @@ import {
   activateTab, clearProblemPanels, renderDescription, renderLoadError, renderLoading, renderProblemHints,
   resetProblemPanels, setHeader, setupTabs
 } from "./workspace/problemView";
-import { announce, showHint, showNotice, showVerdict } from "./workspace/feedback";
+import { RUNTIME_LABELS, announce, showHint, showNotice, showVerdict } from "./workspace/feedback";
 import { TestcasePanel } from "./workspace/testcases";
 import { renderSubmissions } from "./workspace/submissions";
 import { applyBugHuntCopy, bugHuntSeconds } from "./workspace/bugHuntTime";
+import { aiConfigured, aiSetting } from "./ai/hybrid";
+import { setupAiPanel } from "./workspace/aiPanel";
 import { resetViews, setupViews, showView } from "./workspace/views";
 import { setupSplitters } from "./workspace/splitters";
 import { closeMenu } from "./ui/menu";
@@ -114,6 +116,7 @@ document.addEventListener('DOMContentLoaded', () => {
   let huntCode = ''; // the learner's own code, put back when the hunt ends
   let huntBug: GenerateBugResponse['mutation'];
   let boss = false;    // a Boss Round question is on screen
+  let thinking = false; // a hint is on its way
   let grading = false; // a Bug Hunt fix is being tested
   let lastRun: { target: ActiveProblem; code: string; result: RunResult } | null = null;
   const challengePanel = new ChallengePanel(editor);
@@ -206,7 +209,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // A Boss Round's answer has to be worked out, not run
     disable('runBtn', !loaded || running || submitting || grading || boss);
     disable('acceptBtn', locked || running);
-    disable('hintBtn', !loaded);
+    disable('hintBtn', !loaded || thinking);
     disable('resetBtn', locked);
     disable('langBtn', locked);
     editor.updateOptions({ readOnly: locked });
@@ -257,6 +260,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   setupSplitters();
   setupViews();
+  setupAiPanel();
   updateControls();
   const avatar = document.getElementById('avatar');
   if (avatar) avatar.title = userId;
@@ -545,6 +549,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // Each situation (a run, a challenge...) has its own series of hints
   let hintSituation = '';
   let hintLevel = 0;
+  let shownHints: string[] = [];
 
   hintButton.addEventListener('click', async () => {
     telemetry.recordHintUsed();
@@ -553,8 +558,15 @@ document.addEventListener('DOMContentLoaded', () => {
     const run = lastRun?.target === target && lastRun.code === code ? lastRun.result : null;
     const failed = run?.cases.find(c => c.passed === false);
     const situation = JSON.stringify([storageKey(target), language, !!hunt, boss, code, run?.verdict]);
-    hintLevel = situation === hintSituation ? hintLevel + 1 : 1;
+    if (situation !== hintSituation) {
+      hintLevel = 0;
+      shownHints = [];
+    }
+    hintLevel++;
     hintSituation = situation;
+    thinking = true;
+    updateControls();
+    hintButton.classList.add('busy');
 
     const hint = await hintGenerator.generateHint({
       problemId: target.id,
@@ -562,6 +574,8 @@ document.addEventListener('DOMContentLoaded', () => {
       language,
       currentCode: code,
       hintLevel,
+      title: target.title,
+      previousHints: shownHints,
       starterCode: starterCode(target, language),
       topics: target.leetcode?.tags ?? ['Arrays', 'Iteration'],
       problemHints: target.leetcode?.hints,
@@ -579,8 +593,16 @@ document.addEventListener('DOMContentLoaded', () => {
         actual: huntBug.failingTestCase.actualOutput
       } : undefined,
       predicting: boss
+    }).finally(() => {
+      thinking = false;
+      hintButton.classList.remove('busy');
+      updateControls();
     });
-    if (isShowing(target)) showHint(hint.hintText);
+    // A hint about the code must not appear once a challenge has started
+    const stillApplies = JSON.stringify([!!hunt, boss]) === JSON.stringify(JSON.parse(situation).slice(2, 4));
+    if (!isShowing(target) || !stillApplies) return;
+    if (situation === hintSituation) shownHints.push(hint.hintText);
+    showHint(hint.hintText, hint.executedOn);
   });
 
   // ============================================================================
@@ -723,7 +745,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     hunt = bugHunt; // before start(), so the injected bug isn't saved as a draft
     bugHunt.start(mutation);
-    challengePanel.showHunt(answer => {
+    const privacyNote = aiConfigured() && aiSetting() === 'auto'
+      ? " If it does, Google's Gemini may review your answer (change this in the Hints tab)." : '';
+    challengePanel.showHunt(privacyNote, answer => {
       fix = answer.fix;
       bugHunt.recordSelection(answer.line, answer.explanation); // stops the clock
     }, () => bugHunt.recordSelection(0, ''));
@@ -766,7 +790,8 @@ document.addEventListener('DOMContentLoaded', () => {
         userFix: answer.fix
       });
       onVerdict(grade.verdict);
-      if (isShowing(target)) showVerdict('Bug Hunt', grade.verdict, grade.feedback, 'Checked by running your fix', nextAction(grade.verdict));
+      if (isShowing(target)) showVerdict('Bug Hunt', grade.verdict, grade.feedback,
+        grade.review ? `Fix checked by running it · Explanation reviewed by ${RUNTIME_LABELS[grade.review.reviewedOn]}` : 'Checked by running your fix', nextAction(grade.verdict));
 
       firestoreManager.saveSession({
         ...session,

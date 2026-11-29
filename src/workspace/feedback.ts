@@ -3,7 +3,7 @@
 // verdicts (Test Result panel).
 // ============================================================================
 
-import type { ChallengeVerdict } from '../contracts';
+import type { ChallengeVerdict, InferenceRuntime } from '../contracts';
 import { el } from '../ui/dom';
 import { activateTab } from './problemView';
 import { showView } from './views';
@@ -22,15 +22,22 @@ export function showNotice(text: string): void {
   setTimeout(() => toast.remove(), 5000);
 }
 
-/** Show a hint as a toast and add it to the Hints tab. */
-export function showHint(hintText: string): void {
+/** Where something was worked out, in words. */
+export const RUNTIME_LABELS: Record<InferenceRuntime, string> = {
+  ON_DEVICE_NANO: 'Gemini Nano, on this device',
+  CLOUD_GEMINI: 'Gemini, in the cloud',
+  LOCAL_CHECKS: 'built-in, no AI'
+};
+
+/** Show a hint as a toast and add it to the Hints tab, saying where it came from. */
+export function showHint(hintText: string, source: InferenceRuntime): void {
   showNotice(hintText);
 
   const list = document.getElementById('hintList');
   if (list) {
     list.querySelector('.empty')?.remove();
     const item = el('div', 'hint-item');
-    item.appendChild(el('div', 'hint-meta', `Hint ${list.children.length + 1}`));
+    item.appendChild(el('div', 'hint-meta', `Hint ${list.children.length + 1} · ${RUNTIME_LABELS[source]}`));
     item.appendChild(el('div', undefined, hintText));
     list.appendChild(item);
   }
