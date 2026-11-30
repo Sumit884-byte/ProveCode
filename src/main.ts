@@ -35,7 +35,8 @@ import { ProblemSummary, fetchProblem, fetchRandomSlug } from "./leetcode/api";
 // Code runner (Piston backend)
 import { RunResult, runTests } from "./runner/run";
 import { unsupportedReason } from "./runner/harness";
-import { renderPending, renderRunResult } from "./runner/resultView";
+import { LocalRunScope, renderPending, renderRunResult, runVerdictLabel } from "./runner/resultView";
+import { SubmissionCases, submissionCases } from "./verification/registry";
 
 // Catalog (home) page
 import { DashboardPage } from "./analytics/dashboardPage";
@@ -78,7 +79,8 @@ import {
   SupportedLanguage,
   ChallengeVerdict,
   GenerateBugRequest,
-  GenerateBugResponse
+  GenerateBugResponse,
+  TestCase
 } from "./contracts";
 
 // ============================================================================
@@ -427,12 +429,18 @@ document.addEventListener('DOMContentLoaded', () => {
     return loaded && problem === target && !document.body.classList.contains('view-catalog');
   }
 
-  /** @param withCustom also run the learner's own testcases (Run, not Submit) */
-  async function runCode(withCustom = false): Promise<RunResult | null> {
+  /**
+   * @param withCustom also run the learner's own testcases (Run, not Submit)
+   * @param submitCases the cases Submit runs (the problem's public suite, or its examples)
+   */
+  async function runCode(withCustom = false, submitCases?: SubmissionCases): Promise<RunResult | null> {
     if (running || grading || boss || !loaded || !isEnabled('code_runner')) return null;
     const custom = withCustom ? testcases.casesToRun() : null;
     if (withCustom && !custom) return null; // an invalid custom case is now shown
-    const { testCases, caseArgs, labels } = custom ?? { testCases: problem.testCases, caseArgs: problem.caseArgs, labels: [] };
+    // Browser-side runs are never the full suite (no hidden tests here)
+    const { testCases, caseArgs, labels, scope }: { testCases: TestCase[]; caseArgs: string[][]; labels: string[]; scope: LocalRunScope } =
+      custom ? { ...custom, scope: 'EXAMPLES_ONLY' }
+      : submitCases ?? { testCases: problem.testCases, caseArgs: problem.caseArgs, labels: [], scope: 'EXAMPLES_ONLY' };
     running = true;
     updateControls();
     runButton.classList.add('busy');
@@ -447,15 +455,15 @@ document.addEventListener('DOMContentLoaded', () => {
         { allowedLanguages: getList('runnable_languages') });
       lastRun = { target, code, result };
       if (isShowing(target)) {
-        renderRunResult(resultBody, result, paramNames(target), caseArgs, labels);
-        announce(`Test result: ${result.verdict}`);
+        renderRunResult(resultBody, result, paramNames(target), caseArgs, labels, scope);
+        announce(`Test result: ${runVerdictLabel(result, scope)}`);
       }
       return result;
     } catch (err) {
       const failed: RunResult = { verdict: 'Runner Unavailable', cases: [], message: `The run couldn't finish: ${(err as Error).message}`, runtimeMs: null };
       if (isShowing(target)) {
-        renderRunResult(resultBody, failed, paramNames(target), caseArgs, labels);
-        announce(`Test result: ${failed.verdict}`);
+        renderRunResult(resultBody, failed, paramNames(target), caseArgs, labels, scope);
+        announce(`Test result: ${runVerdictLabel(failed, scope)}`);
       }
       return failed;
     } finally {
@@ -517,10 +525,15 @@ document.addEventListener('DOMContentLoaded', () => {
       if (verdict === 'PROVEN') recordProgress(progressKey, progressTitle, progressDifficulty, 'proven');
     };
 
+    // Submit runs the problem's public suite (examples plus authored edge,
+    // boundary and regression cases) where one exists, else its examples.
+    // Hidden tests never run here: there's no trusted server yet.
+    const cases = submissionCases(target.id, { testCases: target.testCases, caseArgs: target.caseArgs });
+
     // Only accepted code goes on to the Bug Hunt, so run the tests first
     // (unless the code_runner flag has the runner switched off).
     if (isEnabled('code_runner')) {
-      const testRun = await runCode();
+      const testRun = await runCode(false, cases);
       if (!testRun) return;
       // Code that couldn't be judged isn't an attempt, and never counts as accepted
       if (testRun.verdict === 'Not Supported' || testRun.verdict === 'Runner Unavailable' || testRun.verdict === 'Finished') {
@@ -528,7 +541,7 @@ document.addEventListener('DOMContentLoaded', () => {
         return;
       }
       recordProgress(progressKey, progressTitle, progressDifficulty, 'attempted');
-      record('Tests', testRun.verdict, testRun.verdict === 'Accepted');
+      record('Tests', runVerdictLabel(testRun, cases.scope), testRun.verdict === 'Accepted');
       if (testRun.verdict !== 'Accepted') telemetry.recordFailedSubmission();
       else attemptId = addAttempt({ slug: progressKey, title: progressTitle, language: submitted.language, ...effort });
       if (testRun.verdict !== 'Accepted' || !isShowing(target)) return;
@@ -542,17 +555,19 @@ document.addEventListener('DOMContentLoaded', () => {
     // candidate is really run and only used if it breaks a test. Without the
     // runner (or with verify_mutations off) no bug can be proven, so the
     // engine asks for the fallback: a Boss Round.
+    // The engine checks the original and every mutant against the same cases
+    // Submit just ran, so a planted bug always fails one of them
     const bugRequest: GenerateBugRequest = {
       sessionId,
-      problemId: problem.id,
-      language,
+      problemId: target.id,
+      language: submitted.language,
       acceptedCode: code,
-      testCases: problem.testCases
+      testCases: cases.testCases
     };
 
     const verifier: MutationVerifier | undefined = isEnabled('code_runner') && isEnabled('verify_mutations')
-      ? createRunTestsVerifier(candidateCode => runTests(bugRequest.language, candidateCode, target.meta, target.caseArgs,
-          target.testCases, { allowedLanguages: getList('runnable_languages') }))
+      ? createRunTestsVerifier(candidateCode => runTests(bugRequest.language, candidateCode, target.meta, cases.caseArgs,
+          cases.testCases, { allowedLanguages: getList('runnable_languages') }))
       : undefined;
 
     let bugResponse: GenerateBugResponse;
@@ -582,6 +597,8 @@ document.addEventListener('DOMContentLoaded', () => {
   // ============================================================================
 
   const hintButton = document.getElementById('hintBtn')! as HTMLButtonElement;
+  /** Submit's boundary cases have 10,000-element inputs: don't send those whole to the hint model */
+  const clipForHint = (text: string) => (text.length > 400 ? `${text.slice(0, 400)}… (${text.length} characters)` : text);
   // Each situation (a run, a challenge...) has its own series of hints
   let hintSituation = '';
   let hintLevel = 0;
@@ -618,13 +635,13 @@ document.addEventListener('DOMContentLoaded', () => {
       lastRun: run ? {
         verdict: run.verdict,
         message: run.message,
-        input: failed?.input.replace(/\n/g, ', '),
+        input: failed ? clipForHint(failed.input.replace(/\n/g, ', ')) : undefined,
         expected: failed?.expected,
         output: failed?.output ?? undefined
       } : undefined,
       bugHunt: hunt && huntBug ? {
         rule: huntBug.ruleApplied,
-        input: huntBug.failingTestCase.input.replace(/\n/g, ', '),
+        input: clipForHint(huntBug.failingTestCase.input.replace(/\n/g, ', ')),
         expected: huntBug.failingTestCase.expectedOutput,
         actual: huntBug.failingTestCase.actualOutput
       } : undefined,
@@ -812,7 +829,9 @@ document.addEventListener('DOMContentLoaded', () => {
         showView('tests', true);
         const lines = mutation.mutatedCode.split('\n');
         lines[answer.line - 1] = answer.fix;
-        const result = await runTests(lang, lines.join('\n'), target.meta, target.caseArgs, target.testCases,
+        // The fix must pass the same cases the bug was planted against
+        const cases = submissionCases(target.id, { testCases: target.testCases, caseArgs: target.caseArgs });
+        const result = await runTests(lang, lines.join('\n'), target.meta, cases.caseArgs, cases.testCases,
           { allowedLanguages: getList('runnable_languages') }).catch(() => null);
         if (result && result.verdict !== 'Runner Unavailable' && result.verdict !== 'Not Supported') {
           fixPassesTests = result.verdict === 'Accepted';

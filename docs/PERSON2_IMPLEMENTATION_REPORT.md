@@ -1,5 +1,13 @@
 ﻿# Person 2 — Implementation Report
 
+> **This report describes v1, as merged in `4d4b20f`.** Since then, the following work exists locally and isn't committed yet:
+> - six v2 mutation rules
+> - structured public and hidden suites
+> - Submit running the public suite
+> - hidden-fixture protection
+>
+> For the current status, test counts and limitations, see [docs/roadmap/README.md](roadmap/README.md). The "48/48" result below is the v1 result only.
+
 ## Overview
 Completed the Bug Hunt AST-based mutation and verification implementation for ProveCode.
 

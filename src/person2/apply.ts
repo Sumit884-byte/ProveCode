@@ -11,6 +11,10 @@ import type { AppliedMutation, MutationCandidate, ParsedSource, SyntaxNode } fro
 export function applyCandidate(code: string, candidate: MutationCandidate): AppliedMutation | null {
   const { start, end, replacement } = candidate;
   if (start < 0 || end < start || end > code.length) return null;
+  // The reported expression (and the re-parse check) must contain the edit
+  if (candidate.anchorStart < 0 || candidate.anchorStart > start || end > candidate.anchorEnd || candidate.anchorEnd > code.length) {
+    return null;
+  }
   const mutatedCode = code.slice(0, start) + replacement + code.slice(end);
   if (mutatedCode === code) return null;
 
@@ -18,12 +22,16 @@ export function applyCandidate(code: string, candidate: MutationCandidate): Appl
   const before = code.split("\n");
   const after = mutatedCode.split("\n");
   if (!isSingleLineChange(before, after, brokenLine)) return null;
+  const delta = replacement.length - (end - start);
   return {
     candidate,
     mutatedCode,
     brokenLine,
+    column: start - (code.lastIndexOf("\n", start - 1) + 1) + 1,
     originalLineText: before[brokenLine - 1],
-    mutatedLineText: after[brokenLine - 1]
+    mutatedLineText: after[brokenLine - 1],
+    originalExpression: code.slice(candidate.anchorStart, candidate.anchorEnd),
+    mutatedExpression: mutatedCode.slice(candidate.anchorStart, candidate.anchorEnd + delta)
   };
 }
 

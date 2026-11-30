@@ -10,6 +10,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "check:leaks": "node scripts/check-hidden-leaks.mjs",
     "backend": "docker compose up -d && node scripts/setup-piston.mjs",
     "backend:stop": "docker compose down",
     "flags:seed": "node scripts/seed-flagsmith.mjs",

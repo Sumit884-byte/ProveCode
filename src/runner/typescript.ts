@@ -7,6 +7,7 @@
 
 // @ts-ignore -- monaco-editor ships global typings, not module typings
 import * as monaco from 'monaco-editor';
+import { isolateTypeScript, stripModuleMarker } from './tsIsolation';
 
 /** Types LeetCode provides to TypeScript solutions without imports. */
 const LEETCODE_TYPES = `
@@ -56,7 +57,10 @@ let runCounter = 0;
 export async function compileTypeScript(code: string): Promise<CompileResult> {
   configureTypeScript();
   const uri = monaco.Uri.parse(`file:///run-${++runCounter}.ts`);
-  const model = monaco.editor.createModel(code, 'typescript', uri);
+  // A module, so its declarations can't clash with the editor's own model,
+  // which is in the same TypeScript program (see tsIsolation.ts)
+  const isolated = isolateTypeScript(code);
+  const model = monaco.editor.createModel(isolated.source, 'typescript', uri);
   try {
     const getWorker = await monaco.typescript.getTypeScriptWorker();
     const worker = await getWorker(uri);
@@ -75,7 +79,7 @@ export async function compileTypeScript(code: string): Promise<CompileResult> {
     }
     const output = await worker.getEmitOutput(file);
     const js = output.outputFiles.find((f: any) => f.name.endsWith('.js'))?.text;
-    return js != null ? { ok: true, js } : { ok: false, errors: 'TypeScript produced no output.' };
+    return js != null ? { ok: true, js: stripModuleMarker(js, isolated) } : { ok: false, errors: 'TypeScript produced no output.' };
   } finally {
     model.dispose();
   }
