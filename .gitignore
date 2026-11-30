@@ -11,3 +11,7 @@ demo/
 .vercel
 .env*
 !.env.example
+# Hidden test fixtures must never be committed (this repository is public).
+# Real ones live outside the repository; see server/fixtures/README.md.
+server/fixtures/*
+!server/fixtures/README.md

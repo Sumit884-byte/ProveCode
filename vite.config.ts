@@ -1,4 +1,5 @@
-import { defineConfig, loadEnv, type Plugin, type ProxyOptions } from 'vite';
+import { fileURLToPath } from 'node:url';
+import { defineConfig, loadEnv, normalizePath, type Plugin, type ProxyOptions } from 'vite';
 
 // LeetCode has no public API and its GraphQL endpoint does not allow
 // cross-origin browser requests, so the dev/preview server proxies it.
@@ -65,8 +66,24 @@ function refuseSecretKeys(): Plugin {
   };
 }
 
+/**
+ * Files the dev server must never serve. Setting server.fs.deny replaces
+ * Vite's defaults, so they're repeated here (Vite 8 defaults). Then this
+ * project's own server/ directory is added, anchored to the project so that
+ * dependencies with a folder named "server" still load: hidden test
+ * fixtures must never reach a browser.
+ */
+export const PROJECT_SERVER_DIR = `${normalizePath(fileURLToPath(new URL('.', import.meta.url))).replace(/\/$/, '')}/server`;
+// Vite's deny matching is case-sensitive; Windows drive letters may come either way
+const serverDirVariants = /^[a-z]:/i.test(PROJECT_SERVER_DIR)
+  ? [PROJECT_SERVER_DIR[0].toUpperCase(), PROJECT_SERVER_DIR[0].toLowerCase()].map(d => d + PROJECT_SERVER_DIR.slice(1))
+  : [PROJECT_SERVER_DIR];
+export const DEV_SERVER_DENY = [
+  '.env', '.env.*', '*.{crt,pem,key,p12,pfx,cer,der}', '.npmrc', '.yarnrc.yml', '**/.git/**',
+  ...serverDirVariants.flatMap(dir => [dir, `${dir}/**`])
+];
 export default defineConfig({
   plugins: [keepDebugTokenOut(), refuseSecretKeys()],
-  server: { proxy: apiProxy },
+  server: { proxy: apiProxy, fs: { deny: DEV_SERVER_DENY } },
   preview: { proxy: apiProxy }
 });

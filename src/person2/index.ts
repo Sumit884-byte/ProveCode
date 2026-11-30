@@ -15,7 +15,7 @@ export type { BugGenerationResult } from "./engine";
 export { createRunTestsVerifier, classifyRunResult } from "./verification";
 export { AST_LANGUAGES, configureGrammarAssets, parseSource } from "./parser";
 export type { GrammarAssets } from "./parser";
-export { RULES, findCandidates, orderCandidates } from "./rules";
+export { RULES, V1_RULES, V2_RULES, findCandidates, orderCandidates } from "./rules";
 export type {
   AttemptOutcome, BugGenerationReport, BugInjectionOptions, CandidateAttempt, ExecutionReport, ExecutionStatus,
   FailingTestCase, FallbackReason, MutationCandidate, MutationRule, MutationVerifier

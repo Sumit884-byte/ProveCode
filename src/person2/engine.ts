@@ -200,8 +200,11 @@ function attempt(mutation: AppliedMutation, outcome: AttemptOutcome, execution: 
     ruleApplied: mutation.candidate.ruleApplied,
     ruleId: mutation.candidate.ruleId,
     brokenLine: mutation.brokenLine,
+    column: mutation.column,
     originalLineText: mutation.originalLineText,
     mutatedLineText: mutation.mutatedLineText,
+    originalExpression: mutation.originalExpression,
+    mutatedExpression: mutation.mutatedExpression,
     outcome,
     execution,
     reason

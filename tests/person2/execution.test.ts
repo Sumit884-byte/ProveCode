@@ -8,7 +8,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { SupportedLanguage, TestCase } from "../../src/contracts";
 import type { ProblemMeta } from "../../src/leetcode/api";
-import { BugInjectionEngine, classifyRunResult, createRunTestsVerifier } from "../../src/person2";
+import { BugInjectionEngine, V1_RULES, classifyRunResult, createRunTestsVerifier } from "../../src/person2";
 import { runTests } from "../../src/runner/run";
 import { installLocalNodeExecutor, useInstalledGrammars } from "./helpers";
 
@@ -155,18 +155,40 @@ describe("real execution through runTests (local Node, not Piston)", () => {
     expect(response.mutation!.failingTestCase.actualOutput).toMatch(/TypeError/);
   }, 30_000);
 
+  const IS_POSITIVE = problem(
+    { name: "isPositive", params: [{ name: "n", type: "integer" }], return: { type: "boolean" } },
+    [[["5"], "true"], [["-3"], "false"]]
+  );
+  const IS_POSITIVE_JS = "function isPositive(n) {\n  return n > 0;\n}"; // n >= 0 isn't caught: no test uses 0
+
+  // With only the v1 rules (v2 would find n < 0, see the next test)
   it("falls back gracefully when every mutant really passes", async () => {
     executor = installLocalNodeExecutor();
-    const p = problem(
-      { name: "isPositive", params: [{ name: "n", type: "integer" }], return: { type: "boolean" } },
-      [[["5"], "true"], [["-3"], "false"]]
-    );
-    const code = "function isPositive(n) {\n  return n > 0;\n}"; // n >= 0 isn't caught: no test uses 0
-    const { response, report } = await new BugInjectionEngine("javascript", p.testCases, verifierFor("javascript", p))
-      .generateBugWithReport(code);
+    const { response, report } = await new BugInjectionEngine("javascript", IS_POSITIVE.testCases,
+      verifierFor("javascript", IS_POSITIVE), { rules: V1_RULES })
+      .generateBugWithReport(IS_POSITIVE_JS);
     expect(response).toEqual({ success: true, fallbackRequired: true });
     expect(report.fallbackReason).toBe("NO_VERIFIED_MUTATION");
     expect(report.attempts.map(a => [a.mutatedLineText.trim(), a.outcome])).toEqual([["return n >= 0;", "REJECTED_SURVIVED"]]);
+  }, 30_000);
+
+  it("v2: after the v1 survivor, a v2 rule really breaks a test", async () => {
+    executor = installLocalNodeExecutor();
+    const { response, report } = await new BugInjectionEngine("javascript", IS_POSITIVE.testCases,
+      verifierFor("javascript", IS_POSITIVE)).generateBugWithReport(IS_POSITIVE_JS);
+    expect(report.attempts.map(a => [a.ruleId, a.outcome])).toEqual([
+      ["relational-boundary", "REJECTED_SURVIVED"],
+      ["relational-flip", "ACCEPTED"]
+    ]);
+    expect(report.attempts[1]).toMatchObject({ column: 12, originalExpression: "n > 0", mutatedExpression: "n < 0" });
+    expect(response.mutation).toEqual({
+      mutatedCode: "function isPositive(n) {\n  return n < 0;\n}",
+      brokenLine: 2,
+      originalLineText: "  return n > 0;",
+      mutatedLineText: "  return n < 0;",
+      ruleApplied: "OPERATOR_FLIP",
+      failingTestCase: { input: "5", expectedOutput: "true", actualOutput: "false" }
+    });
   }, 30_000);
 
   it("refuses when the accepted code really fails a test", async () => {

@@ -79,7 +79,7 @@ docker-compose.yml      Piston code runner
 - **Hints** come from AI when it's available. Otherwise, and always during challenges, they come from fixed rules based on your last run, your code, the problem's own hints or the current challenge.
 - **Checking answers.** The order is ignored where the problem allows it, and alternatives listed in the examples are accepted. If a problem has several right answers and yours isn't one of those shown, the result is "Finished" (can't be checked), not "Wrong Answer". These rules are read from the description (`leetcode/answerRules.ts`), so unusual wording can be missed.
 - **Phones and tablets** show one view at a time: Problem, Code or Tests. `?tab=hints` and `?tab=submissions` link straight to those tabs.
-- **Custom testcases.** You can add up to five per problem. They're checked against the problem's signature before Run uses them. Submit only uses the examples.
+- **Custom testcases.** You can add up to five per problem. They're checked against the problem's signature before Run uses them. Submit never uses them.
 - **Catalog filters** are kept in the URL, so a filtered view can be shared and Back restores it.
 - **Analytics** (`?view=analytics`). Each accepted submission is one attempt, in exactly one group: *Proven, no signals*, *Worth a review* (60% or more of the entered characters pasted, or left the tab 2 or more times) or *Still practicing*. Signals can't show who or what wrote the code, including whether AI did, and they don't affect grading. Only counts are saved, never pasted text. Copying or moving code within the editor doesn't change them, and cleared code that's restored gets its counts back. They run in the browser, so a learner can avoid or edit them. `&sample=1` shows made-up data, always labeled as such.
 - **Saved data.** Progress, code drafts (per problem and language), custom testcases, submission history, analytics counts and panel sizes are stored in `localStorage`, even when you're signed in.
@@ -232,7 +232,24 @@ These rates are examples, not findings. Choose yours before the run, and don't r
 | `LOOP_INIT_SHIFT` | `for (let i = 0; ...)` → `for (let i = 1; ...)` (any integer start, plus one) |
 | `BOUNDARY_NEGATION` | `if (x)` → `if (!x)`, `if (a < b)` → `if (!(a < b))`, `if (!x)` → `if (x)` (also `while`, `do`, `?:`) |
 
+v2 rules are tried only after every v1 candidate. They are:
+- `<`↔`>` and `===`↔`!==` anywhere
+- `true`↔`false`
+- negating one part of an `&&`/`||` condition
+- returning a different in-scope variable
+- making a `for` loop stop one step early
+
+See [docs/roadmap/phase-2-mutation-v2.md](docs/roadmap/phase-2-mutation-v2.md).
+
 Only JavaScript and TypeScript have a grammar. Python and the other languages always get the Boss Round.
+
+## Verification scope and current limitations
+
+- **Submit checks the visible tests only.** The demo problem runs its public suite: the examples plus edge, boundary and regression tests. A pass is labelled **"Accepted (public tests only)"**. LeetCode problems run their examples, and a pass is labelled **"Accepted (visible tests only)"**. No hidden tests are run, and every result today is a local, untrusted check. The submission history and screen-reader announcements use the same labels. Full acceptance needs a trusted server that runs the hidden tests, and that doesn't exist yet. The test-suite model (`src/verification/`) and the demo problem's public edge cases are ready for it. See [docs/roadmap/phase-1-verification.md](docs/roadmap/phase-1-verification.md).
+- **Hidden tests aren't in this repository**, which is public. Real ones are kept outside it (`server/fixtures/README.md`), and the tests use synthetic ones. Run `npm run check:leaks` after a build to scan `dist/`.
+- **Results come from the learner's browser.** Locally the browser judges Piston's output, and on the hosted site the browser runs the code. Neither is tamper-proof.
+- **Progress stays in this browser**, even when you're signed in.
+- **No learning study has been run yet.** See [docs/roadmap/](docs/roadmap/README.md) for the plan, the threat model and status.
 
 ## Notes
 

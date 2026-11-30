@@ -157,7 +157,7 @@ export class TestcasePanel {
     });
     this.detail.replaceChildren(
       ...fields.flatMap(f => [f.label, f.input, f.error]),
-      el('p', 'empty', 'Run shows the output for your own cases. Submit only uses the examples.'),
+      el('p', 'empty', 'Run shows the output for your own cases. Submit never uses them.'),
       remove
     );
   }

@@ -78,6 +78,8 @@ export interface MutationCandidate {
   anchorEnd: number;
   expectedType: string;
   description: string;
+  /** 1 = v1 rule (tried first), 2 = v2 rule. Set by findCandidates from the rule. */
+  tier?: 1 | 2;
 }
 
 export interface AppliedMutation {
@@ -85,8 +87,13 @@ export interface AppliedMutation {
   mutatedCode: string;
   /** 1-indexed */
   brokenLine: number;
+  /** 1-indexed column (in string characters) where the edit starts */
+  column: number;
   originalLineText: string;
   mutatedLineText: string;
+  /** The expression whose meaning changed, before and after */
+  originalExpression: string;
+  mutatedExpression: string;
 }
 
 export interface MutationRule {
@@ -94,6 +101,8 @@ export interface MutationRule {
   ruleId: string;
   /** Grammars the rule understands */
   grammars: readonly GrammarId[];
+  /** 1 (default): tried first. 2: tried after every tier 1 candidate. */
+  tier?: 1 | 2;
   /** Candidates for one node, or none. Must not edit across lines. */
   match(node: SyntaxNode, source: ParsedSource): MutationCandidate[];
 }
@@ -161,8 +170,11 @@ export interface CandidateAttempt {
   ruleApplied: BugRuleType;
   ruleId: string;
   brokenLine: number;
+  column: number;
   originalLineText: string;
   mutatedLineText: string;
+  originalExpression: string;
+  mutatedExpression: string;
   outcome: AttemptOutcome;
   /** Present when the candidate was executed */
   execution: ExecutionReport | null;

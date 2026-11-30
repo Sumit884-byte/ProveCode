@@ -4,6 +4,7 @@
 // ============================================================================
 
 import type { RunResult } from "./run";
+import type { VerificationScope } from "../verification/suite";
 
 function el(tag: string, className?: string, text?: string): HTMLElement {
   const node = document.createElement(tag);
@@ -19,17 +20,53 @@ export function renderPending(container: HTMLElement, label = 'Running…'): voi
 }
 
 /**
+ * Scopes a run produced in this browser can have. FULL_SUITE is deliberately
+ * not allowed: a browser-side result is never authoritative, so nothing here
+ * can render plain "Accepted". That needs a server verdict (roadmap Phase 3).
+ */
+export type LocalRunScope = Exclude<VerificationScope, 'FULL_SUITE'>;
+
+/**
+ * The verdict wording for a browser-side run, used by the result panel,
+ * submission records and screen-reader announcements so they always agree.
+ * A pass is always qualified: never bare "Accepted".
+ */
+export function runVerdictLabel(result: Pick<RunResult, 'verdict'>, scope: LocalRunScope = 'EXAMPLES_ONLY'): string {
+  if (result.verdict !== 'Accepted') return result.verdict;
+  return scope === 'PUBLIC_SUITE' ? 'Accepted (public tests only)' : 'Accepted (visible tests only)';
+}
+
+/** The note under a pass, saying what was and wasn't checked. */
+export function runScopeNote(result: Pick<RunResult, 'verdict' | 'cases'>, scope: LocalRunScope = 'EXAMPLES_ONLY'): string | null {
+  if (result.verdict !== 'Accepted') return null;
+  const n = result.cases.length;
+  const tests = `${n} test${n === 1 ? '' : 's'}`;
+  return scope === 'PUBLIC_SUITE'
+    ? `Passed all ${tests} shown here: the examples plus public edge, boundary and regression tests. `
+      + "Hidden tests weren't run, and this check ran in your browser, so it isn't verified acceptance."
+    : `Passed the ${tests} shown here. Hidden tests weren't run, so this isn't full acceptance.`;
+}
+
+/**
  * @param paramNames names for each argument (shown as "name =" labels)
  * @param caseArgs   raw argument values per case
  * @param labels     name of each case ("Case 1", "Custom 1", ...)
+ * @param scope      what this browser-side run covered (never the full suite)
  */
-export function renderRunResult(container: HTMLElement, result: RunResult, paramNames: string[], caseArgs: string[][], labels: string[] = []): void {
+export function renderRunResult(
+  container: HTMLElement, result: RunResult, paramNames: string[], caseArgs: string[][], labels: string[] = [],
+  scope: LocalRunScope = 'EXAMPLES_ONLY'
+): void {
   const good = result.verdict === 'Accepted';
   const neutral = ['Not Supported', 'Runner Unavailable', 'Finished'].includes(result.verdict);
   const head = el('div', 'run-head');
-  head.append(el('span', `run-verdict ${good ? 'ok' : neutral ? 'info' : 'bad'}`, result.verdict));
+  // Anything outside the allowed scopes (e.g. a forged 'FULL_SUITE') is treated as the narrowest one
+  const safeScope: LocalRunScope = scope === 'PUBLIC_SUITE' ? 'PUBLIC_SUITE' : 'EXAMPLES_ONLY';
+  head.append(el('span', `run-verdict ${good ? 'ok' : neutral ? 'info' : 'bad'}`, runVerdictLabel(result, safeScope)));
   if (result.runtimeMs != null) head.appendChild(el('span', 'run-runtime', `Runtime: ${result.runtimeMs} ms`));
   const nodes: HTMLElement[] = [head];
+  const note = runScopeNote(result, safeScope);
+  if (note) nodes.push(el('p', 'run-info', note));
 
   if (result.cases.length === 0) {
     if (result.message) nodes.push(el('pre', neutral ? 'run-info' : 'run-error', result.message));

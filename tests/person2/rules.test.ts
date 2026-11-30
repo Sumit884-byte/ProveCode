@@ -151,6 +151,64 @@ describe("BOUNDARY_NEGATION", () => {
   });
 });
 
+describe("expression metadata (from the real syntax tree)", () => {
+  /** The single mutation from `ruleId` whose edited expression starts as `from`. */
+  async function one(code: string, ruleId: string, from: string, language: "javascript" | "typescript" = "javascript") {
+    const found = (await mutationsOf(language, code)).filter(m => m.candidate.ruleId === ruleId && m.originalExpression === from);
+    expect(found, `${ruleId} on ${from}`).toHaveLength(1);
+    return found[0];
+  }
+
+  it("a growing edit nested in a compound condition", async () => {
+    const m = await one("if (a && b > 0) f();", "nested-condition-negation", "b > 0");
+    expect(m.mutatedExpression).toBe("!(b > 0)");
+    expect(m.mutatedLineText).toBe("if (a && !(b > 0)) f();");
+    expect(m.column).toBe(10);
+  });
+
+  it("a shrinking edit inside a larger expression", async () => {
+    const m = await one("const y = arr[i + 1] * 2;", "plus-one-dropped", "i + 1");
+    expect(m.mutatedExpression).toBe("i");
+    expect(m.mutatedLineText).toBe("const y = arr[i] * 2;");
+  });
+
+  it("an operator-token edit reports the whole nested expression", async () => {
+    const m = await one("const y = x * (a < b);", "relational-boundary", "a < b");
+    expect(m.mutatedExpression).toBe("a <= b");
+    expect(m.column).toBe("const y = x * (a ".length + 1); // the edit itself starts at the operator
+  });
+
+  it("a property edit reports the member expression", async () => {
+    const m = await one("const y = Math.min(a, b) + 1;", "min-max", "Math.min");
+    expect(m.mutatedExpression).toBe("Math.max");
+    expect(m.mutatedLineText).toBe("const y = Math.max(a, b) + 1;");
+  });
+
+  it("non-ASCII text before the edit (Tree-sitter's UTF-8 offsets mapped to string indexes)", async () => {
+    const code = 'const s = "héllo 😀 ünï"; const ok = a < b;\nconst t = "日本語"; if (x > y) z();';
+    const first = await one(code, "relational-boundary", "a < b");
+    expect(first.mutatedExpression).toBe("a <= b");
+    expect(first.mutatedLineText).toBe('const s = "héllo 😀 ünï"; const ok = a <= b;');
+    expect(first.column).toBe(code.indexOf("<") + 1);
+    const second = await one(code, "condition-negation", "x > y");
+    expect(second.brokenLine).toBe(2);
+    expect(second.mutatedLineText).toBe('const t = "日本語"; if (!(x > y)) z();');
+    expect(await checkMutatedSyntax("javascript", first)).toEqual({ ok: true });
+    expect(await checkMutatedSyntax("javascript", second)).toEqual({ ok: true });
+  });
+
+  it("every candidate's expressions match the code around the edit", async () => {
+    const code = 'function f(xs) {\n  const label = "Ω≈ç";\n  let best = xs[0];\n  for (let i = 1; i < xs.length; i++) {\n    if (xs[i] > best && i !== 0) best = xs[i];\n  }\n  return best;\n}';
+    for (const m of await mutationsOf("javascript", code)) {
+      const c = m.candidate;
+      expect(code.slice(c.anchorStart, c.anchorEnd)).toBe(m.originalExpression);
+      expect(c.anchorStart <= c.start && c.end <= c.anchorEnd).toBe(true);
+      expect(m.mutatedCode.slice(0, c.anchorStart)).toBe(code.slice(0, c.anchorStart));
+      expect(m.mutatedCode.slice(c.anchorStart + m.mutatedExpression.length)).toBe(code.slice(c.anchorEnd));
+    }
+  });
+});
+
 describe("candidate safety", () => {
   it("never touches comments or strings", async () => {
     const code = '// if (a < b && c) return true;\nconst s = "i < n && x + 1";\n/* return false; */\nconst r = /a+b/;';
@@ -207,6 +265,24 @@ describe("candidate safety", () => {
     expect(await checkMutatedSyntax("javascript", regrouped)).toMatchObject({ ok: false });
     const broken = applyCandidate(code, { ...base, replacement: ")" })!;
     expect(await checkMutatedSyntax("javascript", broken)).toMatchObject({ ok: false });
+  });
+
+  it("refuses candidates whose anchor doesn't contain the edit", () => {
+    const code = "const x = a + b * c;";
+    const mul = code.indexOf("*");
+    const base: MutationCandidate = {
+      ruleApplied: "OPERATOR_FLIP", ruleId: "test", start: mul, end: mul + 1, replacement: "-",
+      anchorStart: code.indexOf("b"), anchorEnd: code.lastIndexOf("c") + 1, expectedType: "binary_expression", description: ""
+    };
+    expect(applyCandidate(code, base)).not.toBeNull();
+    // anchor ends before the edit
+    expect(applyCandidate(code, { ...base, anchorStart: code.indexOf("a"), anchorEnd: code.indexOf("a") + 1 })).toBeNull();
+    // anchor starts after the edit
+    expect(applyCandidate(code, { ...base, anchorStart: mul + 2, anchorEnd: code.length - 1 })).toBeNull();
+    // anchor overlaps only part of the edit
+    expect(applyCandidate(code, { ...base, end: mul + 3, replacement: "-", anchorStart: code.indexOf("b"), anchorEnd: mul + 1 })).toBeNull();
+    // anchor beyond the code
+    expect(applyCandidate(code, { ...base, anchorEnd: code.length + 5 })).toBeNull();
   });
 
   it("refuses multi-line edits", () => {

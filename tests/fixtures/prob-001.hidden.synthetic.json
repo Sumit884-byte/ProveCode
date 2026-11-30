@@ -1,0 +1,12 @@
+{
+  "problemId": "prob-001",
+  "synthetic": true,
+  "note": "SYNTHETIC, PUBLIC test data for automated tests only. Not secret, and never to be used as real hidden tests. Expected outputs were worked out by hand (the largest element).",
+  "cases": [
+    { "id": "h-1", "kind": "hidden", "visibility": "hidden", "args": ["[12, 34]"], "expectedOutput": "34", "note": "two elements, maximum last" },
+    { "id": "h-2", "kind": "hidden", "visibility": "hidden", "args": ["[-40, -7, -19]"], "expectedOutput": "-7", "note": "all negative, maximum in the middle" },
+    { "id": "h-3", "kind": "hidden", "visibility": "hidden", "args": ["[-1999999998]"], "expectedOutput": "-1999999998", "note": "one large negative element" },
+    { "id": "h-4", "kind": "hidden", "visibility": "hidden", "args": ["[66, 66, 13, 66]"], "expectedOutput": "66", "note": "repeated maximum, including last" },
+    { "id": "h-5", "kind": "hidden", "visibility": "hidden", "args": ["[5, 81, 27, 93]"], "expectedOutput": "93", "note": "maximum last, larger than an earlier peak" }
+  ]
+}
